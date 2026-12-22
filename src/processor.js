@@ -137,3 +137,35 @@ export function buildReportWorkbook(result){
 export function downloadReports(result){
  XLSX.writeFile(buildReportWorkbook(result),"AgingSense_Enriched_Projection.xlsx");
 }
+
+export function buildChatReport(result){
+ const records=result?.enriched||[];
+ if(!records.length)throw new Error("Process a Projection before preparing a Google Chat report.");
+ const table=buildFloorPendencyPivot(records);
+ const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+ if(!ctx)throw new Error("Could not create the report image.");
+ const bodyFont="14px Calibri, Arial, sans-serif",boldFont="bold "+bodyFont;
+ const widths=table[0].map((_,c)=>Math.ceil(table.reduce((max,row,r)=>{
+  ctx.font=r===0||r===table.length-1?boldFont:bodyFont;
+  return Math.max(max,ctx.measureText(String(row[c]??"")).width);
+ },0)+16));
+ const rowHeight=25,logicalWidth=widths.reduce((sum,width)=>sum+width,0)+1,logicalHeight=table.length*rowHeight+1;
+ const scale=Math.min(2,8192/logicalWidth,8192/logicalHeight,Math.sqrt(24000000/(logicalWidth*logicalHeight)));
+ if(scale<1)throw new Error("The pivot table is too large for a readable image. Download Excel instead.");
+ canvas.width=Math.ceil(logicalWidth*scale);canvas.height=Math.ceil(logicalHeight*scale);
+ ctx.scale(scale,scale);ctx.fillStyle="#fff";ctx.fillRect(0,0,logicalWidth,logicalHeight);
+ ctx.textAlign="center";ctx.textBaseline="middle";ctx.strokeStyle="#333";ctx.lineWidth=0.8;
+ for(let r=0;r<table.length;r++){
+  const band=r===0||r===table.length-1;
+  ctx.font=band?boldFont:bodyFont;
+  let x=0;
+  for(let c=0;c<widths.length;c++){
+   const y=r*rowHeight,w=widths[c];ctx.fillStyle=band?"#9DC3E6":"#FFFFFF";ctx.fillRect(x,y,w,rowHeight);
+   ctx.strokeRect(x+0.4,y+0.4,w,rowHeight);ctx.fillStyle="#000";ctx.fillText(String(table[r][c]??""),x+w/2,y+rowHeight/2);x+=w;
+  }
+ }
+ const imageBase64=canvas.toDataURL("image/png").split(",")[1];
+ const excelBase64=XLSX.write(buildReportWorkbook(result),{bookType:"xlsx",type:"base64",compression:true});
+ if(!imageBase64||imageBase64.length+excelBase64.length>45*1024*1024)throw new Error("Report is too large for the Chrome extension transfer. Please share the Excel file manually.");
+ return {imageBase64,excelBase64,rowCount:records.length};
+}

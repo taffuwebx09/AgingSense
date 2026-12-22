@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from "react";
-import {downloadReports,buildPivotView} from "./processor.js";
+import {downloadReports,buildPivotView,buildChatReport} from "./processor.js";
 
 const API_BASE="http://127.0.0.1:4317";
 const apiFetch=(path,options)=>fetch(API_BASE+path,options);
@@ -43,6 +43,7 @@ function App(){
  const [processing,setProcessing]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [result,setResult]=useState(null),[activeReport,setActiveReport]=useState("enriched");
  const [restored,setRestored]=useState(false);
+ const [chatReady,setChatReady]=useState(false);
  const [deleting,setDeleting]=useState(false);
  const [projectionInputKey,setProjectionInputKey]=useState(0);
  const [reportView,setReportView]=useState("data");
@@ -69,6 +70,21 @@ function App(){
   }catch(e){setError("Could not delete Projection data: "+(e.message||"Please try again."));}
   finally{setDeleting(false);}
  };
+ useEffect(()=>{
+  const onMessage=event=>{
+   if(event.source!==window||event.origin!==window.location.origin)return;
+   const data=event.data;
+   if(data?.source!=="agingsense-extension")return;
+   if(data.type==="AGINGSENSE_CHAT_READY"){setChatReady(true);return;}
+   if(data.type!=="AGINGSENSE_EXPORT_REQUEST"||typeof data.id!=="string")return;
+   const reply=payload=>window.postMessage({source:"agingsense-web",type:"AGINGSENSE_EXPORT_RESPONSE",id:data.id,...payload},window.location.origin);
+   if(!restored||processing||deleting){reply({error:"Wait for report processing or deletion to finish."});return;}
+   try{reply({report:buildChatReport(result)});}catch(e){reply({error:e.message||"Report preparation failed."});}
+  };
+  window.addEventListener("message",onMessage);
+  window.postMessage({source:"agingsense-web",type:"AGINGSENSE_PING"},window.location.origin);
+  return ()=>window.removeEventListener("message",onMessage);
+ },[result,restored,processing,deleting]);
  const currentRows=result?.[activeReport]||[];
  const columns=useMemo(()=>currentRows.length?Object.keys(currentRows[0]):[],[currentRows]);
  const pageSize=100;
@@ -105,14 +121,14 @@ function App(){
      <div className="page-title"><div className="eyebrow">REPORT STUDIO</div><h1>Review enriched Projection</h1><p>Run the approved cleanup, SR Remark mapping and master lookups. Download the Enriched Projection and Floor Pendency pivot summary in one Excel file.</p></div>
      <div className="panel wide"><div className="panel-head"><div><h3>Daily Projection</h3><p>Select the source CSV or Excel file.</p></div><span className="file-badge">SOURCE FILE</span></div>{fileInput("Choose Projection File",projectionFile,setProjectionFile,"CSV, XLSX or XLS",projectionInputKey,projectionBusy) }<button className="primary-btn" disabled={!projectionFile||projectionBusy} onClick={run}>{processing?"Processing…":"Process Projection file"} <span>→</span></button><div className="report-actions">{removeSelectedButton}</div></div>
      {result&&<><div className="stats-grid"><div className="stat-card"><small>Total rows</small><strong>{result.stats.total.toLocaleString()}</strong></div><div className="stat-card"><small>Area pending</small><strong>{result.stats.areaPending.toLocaleString()}</strong></div><div className="stat-card"><small>PUT APP pending</small><strong>{result.stats.flmsPending.toLocaleString()}</strong></div><div className="stat-card"><small>FLMS matched</small><strong>{(result.stats.flmsMatched??0).toLocaleString()}</strong></div></div>
-      <div className="report-toolbar"><div className="report-tabs">{tabs.map(([label,key])=><button key={key} className={activeReport===key?"report-tab selected":"report-tab"} onClick={()=>setActiveReport(key)}>{label}</button>)}</div><div className="report-actions"><button className="secondary-btn" disabled={deleting||processing} onClick={()=>{setError("");try{downloadReports(result);}catch(e){setError(e.message||"Excel download failed.");}}}>Download Excel (2 Sheets)</button>{deleteProjectionButton}</div></div>
+      <div className="report-toolbar"><div className="report-tabs">{tabs.map(([label,key])=><button key={key} className={activeReport===key?"report-tab selected":"report-tab"} onClick={()=>setActiveReport(key)}>{label}</button>)}</div><div className="report-actions"><button className="secondary-btn" disabled={deleting||processing} onClick={()=>{setError("");try{downloadReports(result);}catch(e){setError(e.message||"Excel download failed.");}}}>Download Excel (2 Sheets)</button>{chatReady?<button className="secondary-btn" disabled={processing||deleting} onClick={()=>window.postMessage({source:"agingsense-web",type:"AGINGSENSE_OPEN_SENDER"},window.location.origin)}>Send to Google Chat</button>:<a className="secondary-btn" href="https://github.com/taffuwebx09/AgingSense/tree/main/chrome-extension" target="_blank" rel="noreferrer">Set up Chat Sender</a>}{deleteProjectionButton}</div></div>
       <div className="view-switch"><button className={reportView==="data"?"view-btn active":"view-btn"} onClick={()=>setReportView("data")}>Data View</button><button className={reportView==="pivot"?"view-btn active":"view-btn"} onClick={()=>setReportView("pivot")}>Pivot Table</button></div>
       {reportView==="data"?<div className="panel table-panel"><div className="table-heading"><div><h3>{tabs.find(t=>t[1]===activeReport)?.[0]}</h3><p>Previewing {Math.min(currentRows.length,100)} of {currentRows.length.toLocaleString()} rows.</p></div><span className="soft-badge">GENERATED</span></div><div className="table-scroll"><table><thead><tr>{columns.map(col=><th key={col}>{col}</th>)}</tr></thead><tbody>{preview.map((row,i)=><tr key={i}>{columns.map(col=><td key={col}>{String(row[col]??"")}</td>)}</tr>)}</tbody></table></div>{currentRows.length>0&&<div className="table-pagination"><span>Showing {(dataPage*pageSize+1).toLocaleString()}–{Math.min((dataPage+1)*pageSize,currentRows.length).toLocaleString()} of {currentRows.length.toLocaleString()} rows</span><div><button disabled={dataPage===0} onClick={()=>setDataPage(v=>Math.max(0,v-1))}>Previous</button><b>Page {dataPage+1} / {pageCount}</b><button disabled={dataPage+1>=pageCount} onClick={()=>setDataPage(v=>Math.min(pageCount-1,v+1))}>Next</button></div></div>}</div>:<div className="panel table-panel"><div className="table-heading"><div><h3>Pivot Table</h3><p>Summarize all {currentRows.length.toLocaleString()} records by a selected field.</p></div><span className="soft-badge">PIVOT VIEW</span></div><div className="pivot-controls"><label>Rows<select value={pivotGroup} onChange={e=>setPivotGroup(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Columns<select value={pivotColumn} onChange={e=>setPivotColumn(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Values<select value={pivotMetric} onChange={e=>setPivotMetric(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Calculation<select value={pivotOperation} onChange={e=>setPivotOperation(e.target.value)}><option value="count">Count</option><option value="sum">Sum</option></select></label></div><div className="pivot-summary">Rows: {pivotData.rowKeys.length.toLocaleString()} · Columns: {pivotData.columnKeys.length.toLocaleString()} · Source records: {currentRows.length.toLocaleString()}</div><div className="table-scroll"><table className="pivot-grid"><thead><tr><th>{pivotGroup}</th>{pivotData.columnKeys.map(key=><th key={key}>{key}</th>)}<th>Grand Total</th></tr></thead><tbody>{pivotData.rowKeys.map(rowKey=>{const row=pivotData.rows.get(rowKey);return <tr key={rowKey}><td>{rowKey}</td>{pivotData.columnKeys.map(colKey=><td key={colKey}>{(row.values.get(colKey)||0).toLocaleString()}</td>)}<td>{row.total.toLocaleString()}</td></tr>;})}<tr className="pivot-grand-total"><th>Grand Total</th>{pivotData.columnKeys.map(key=><th key={key}>{(pivotData.columnTotals[key]||0).toLocaleString()}</th>)}<th>{pivotData.grandTotal.toLocaleString()}</th></tr></tbody></table></div></div>}
      </>}
      {!result&&<div className="empty-state"><b>No reports generated yet</b><p>Upload a Projection file and both master files, then run processing.</p></div>}
     </>}
     {active==="Settings"&&<>
-     <div className="page-title"><div className="eyebrow">APPLICATION SETTINGS</div><h1>Processing preferences</h1><p>Mail connection and automatic email delivery will be configured in a later phase.</p></div>
+     <div className="page-title"><div className="eyebrow">APPLICATION SETTINGS</div><h1>Processing preferences</h1><p>Configure Google Chat sharing with the separate AgingSense Chat Sender extension.</p></div>
      <div className="panel wide"><h3>Report processing</h3><div className="setting-row"><div><b>Waybill cleanup</b><small>Remove comma characters only; preserve all other characters.</small></div><span className="saved-badge">ACTIVE</span></div><div className="setting-row"><div><b>SR → Remark mapping</b><small>11 approved rules; case-insensitive matching.</small></div><span className="saved-badge">ACTIVE</span></div><div className="setting-row"><div><b>Area & PUT APP lookup</b><small>Exact trimmed, case-insensitive master-key matching; duplicate keys are marked pending.</small></div><span className="saved-badge">ACTIVE</span></div><div className="setting-row"><div><b>Report persistence</b><small>Generated reports are retained on this Windows PC until cleared or replaced.</small></div><span className="saved-badge">ACTIVE</span></div></div>
     </>}
    </div>
