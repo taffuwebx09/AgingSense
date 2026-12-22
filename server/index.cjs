@@ -25,7 +25,7 @@ function projectionRowsFromBuffer(buffer){
  const wb=XLSX.read(buffer,{type:"buffer",cellDates:true});
  const sheet=wb.Sheets[wb.SheetNames[0]];
  const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",blankrows:false});
- const norm=v=>String(v??"").replace(/^\\uFEFF/,"").trim().toLowerCase().replace(/[._-]+/g," ").replace(/\\s+/g," ");
+ const norm=v=>(String(v??"").charCodeAt(0)===0xFEFF?String(v).slice(1):String(v)).trim().toLowerCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
  const aliases={
   waybill_number:["waybill number","waybill","wbn","awb","awb number"],
   sr:["sr","sr name","sr description","shipment reason","reason"],
