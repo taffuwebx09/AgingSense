@@ -9,7 +9,7 @@ const HEADER_ALIASES={
  center_aging_bucket:["center_aging_bucket","center aging bucket","aging bucket","center aging"]
 };
 const headers=r=>{
- const out=Object.fromEntries(Object.keys(r||{}).map(k=>[key(String(k).replace(/^\\uFEFF/,"")),k]));
+ const out=Object.fromEntries(Object.keys(r||{}).map(k=>[key(String(k).charCodeAt(0)===0xFEFF?String(k).slice(1):String(k)),k]));
  for(const [canonical,aliases] of Object.entries(HEADER_ALIASES)){
   if(out[canonical])continue;
   const found=aliases.find(alias=>out[key(alias)]);
