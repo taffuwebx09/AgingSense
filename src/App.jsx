@@ -17,7 +17,7 @@ function normalizeResult(result){
    for(const key of Object.keys(row)){
     if(key.toLowerCase()==="waybill_number"){
      let value=String(row[key]??"").replace(/,/g,"").trim();
-     while(value.startsWith("'")) value=value.slice(1);
+     while(value&&[39,34,96,8216,8217,180].includes(value.charCodeAt(0)))value=value.slice(1);
      row[key]=value;
     }
    }
@@ -62,7 +62,7 @@ function App(){
    const colKey=String(row[pivotColumn]??"(blank)").trim()||"(blank)";
    columnSet.add(colKey);if(!rows.has(rowKey))rows.set(rowKey,{values:new Map(),total:0});
    const bucket=rows.get(rowKey);
-   const value=pivotOperation==="count"?(String(row.waybill_number??"").trim()?1:0):(Number(String(row[pivotMetric]??"").replace(/,/g,""))||0);
+   const value=pivotOperation==="count"?(String(row[pivotMetric]??"").trim()?1:0):(Number(String(row[pivotMetric]??"").replace(/,/g,""))||0);
    bucket.values.set(colKey,(bucket.values.get(colKey)||0)+value);bucket.total+=value;grandTotal+=value;
   }
   const columnKeys=[...columnSet].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
