@@ -57,16 +57,16 @@ function processProjection(projection,areaRows,flmsRows){
  const flms=makeLookup(flmsRows,flmsCols.key,flmsCols.value);
  const rows=projection.map(src=>{
   const sh=headers(src),row={...src};
-  const wb=sh.waybill_number;row[wb]=String(row[wb]??"").replace(/,/g,"");
+  const wb=sh.waybill_number;row[wb]=String(row[wb]??"").replace(/,/g,"").replace(/^\x27+/,"").trim();
   const sr=String(get(src,sh,"sr")??"").trim(),mapped=SR_REMARK.get(normHeader(sr));
   if(mapped)row[sh.remark||"Remark"]=mapped;
   const rtagKey=normKey(get(src,sh,"rtag")),flmsKey=normKey(get(src,sh,"flms"));
   row.Area=rtagKey&&!area.conflicts.has(rtagKey)?String(area.map.get(rtagKey)??"").trim()||"R-TAG pending":"R-TAG pending";
-  row["PUT APP"]=flmsKey&&!flms.conflicts.has(flmsKey)?String(flms.map.get(flmsKey)??"").trim()||"FLMS pending":"FLMS pending";
+  row["Put_App"]=flmsKey&&!flms.conflicts.has(flmsKey)?String(flms.map.get(flmsKey)??"").trim()||"FLMS pending":"FLMS pending";
   return row;
  });
  const areaMatched=rows.filter(r=>r.Area!=="R-TAG pending").length;
- const flmsMatched=rows.filter(r=>r["PUT APP"]!=="FLMS pending").length;
+ const flmsMatched=rows.filter(r=>r["Put_App"]!=="FLMS pending").length;
  return {enriched:rows,stats:{
   total:rows.length,waybills:rows.filter(r=>String(r[h.waybill_number]??"").trim()).length,
   areaMatched,areaPending:rows.length-areaMatched,flmsMatched,flmsPending:rows.length-flmsMatched,
