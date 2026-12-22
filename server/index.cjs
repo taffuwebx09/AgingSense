@@ -21,6 +21,17 @@ app.use((req,res,next)=>{const origin=req.headers.origin;if(origin&&ALLOWED_ORIG
 app.use(express.json({limit:"10mb"}));
 app.get("/api/health",(req,res)=>res.json({ok:true,app:"AgingSense",version:"1.0.0"}));
 function rowsFromBuffer(buffer){const wb=XLSX.read(buffer,{type:"buffer",cellDates:true});const sheet=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(sheet,{defval:""});}
+function masterRowsFromBuffer(buffer,type){
+ const wb=XLSX.read(buffer,{type:"buffer",cellDates:true});
+ const sheet=wb.Sheets[wb.SheetNames[0]];
+ if(type==="flms"){
+  // FLMS master is a two-column, headerless mapping file: column A = FLMS code, column B = PUT APP.
+  const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",blankrows:false});
+  return matrix.map(row=>({FLMS:String(row?.[0]??"").trim(),"PUT APP":String(row?.[1]??"").trim()}))
+   .filter(row=>row.FLMS&&row["PUT APP"]);
+ }
+ return rowsFromBuffer(buffer);
+}
 function projectionRowsFromBuffer(buffer){
  const wb=XLSX.read(buffer,{type:"buffer",cellDates:true});
  const sheet=wb.Sheets[wb.SheetNames[0]];
@@ -46,7 +57,7 @@ function projectionRowsFromBuffer(buffer){
 }
 const masterPath=type=>path.join(MASTER_DIR,type+".json");
 app.get("/api/masters",(req,res)=>{const data={};for(const type of ["area","flms"]){const file=masterPath(type);if(fs.existsSync(file)){const saved=JSON.parse(fs.readFileSync(file,"utf8"));data[type]={name:saved.name,updatedAt:saved.updatedAt};}else data[type]=null;}res.json(data);});
-app.post("/api/masters/:type",upload.single("file"),(req,res)=>{const type=req.params.type;if(!["area","flms"].includes(type))return res.status(400).json({error:"Unknown master type."});if(!req.file)return res.status(400).json({error:"Select a master file."});try{const rows=rowsFromBuffer(req.file.buffer);if(!rows.length)throw new Error("Master file contains no data.");const saved={name:req.file.originalname,updatedAt:new Date().toISOString(),rows};fs.writeFileSync(masterPath(type),JSON.stringify(saved));res.json({ok:true,name:saved.name,updatedAt:saved.updatedAt,rowCount:rows.length});}catch(e){res.status(400).json({error:e.message});}});
+app.post("/api/masters/:type",upload.single("file"),(req,res)=>{const type=req.params.type;if(!["area","flms"].includes(type))return res.status(400).json({error:"Unknown master type."});if(!req.file)return res.status(400).json({error:"Select a master file."});try{const rows=masterRowsFromBuffer(req.file.buffer,type);if(!rows.length)throw new Error("Master file contains no usable mapping rows. Check the first two columns.");const saved={name:req.file.originalname,updatedAt:new Date().toISOString(),rows};fs.writeFileSync(masterPath(type),JSON.stringify(saved));res.json({ok:true,name:saved.name,updatedAt:saved.updatedAt,rowCount:rows.length});}catch(e){res.status(400).json({error:e.message});}});
 app.delete("/api/masters/:type",(req,res)=>{const type=req.params.type;if(!["area","flms"].includes(type))return res.status(400).json({error:"Unknown master type."});try{fs.rmSync(masterPath(type),{force:true});res.json({ok:true});}catch(e){res.status(500).json({error:e.message});}});
 app.get("/api/result",(req,res)=>{if(!fs.existsSync(RESULT_PATH))return res.json(null);try{res.json(JSON.parse(fs.readFileSync(RESULT_PATH,"utf8")));}catch(e){res.status(500).json({error:"Saved report data is damaged: "+e.message});}});
 app.delete("/api/result",(req,res)=>{fs.rmSync(RESULT_PATH,{force:true});res.json({ok:true});});
