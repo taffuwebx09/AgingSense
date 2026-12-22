@@ -1,30 +1,78 @@
-const SR_REMARK=new Map([["added to bag","OPS"],["re-attempt at rcn","OPS"],["on hold. finance embargo","CS"],["on hold. recipient unable to accept delivery","CS"],["seller/cwh permanently closed","CS"],["brand box","CS"],["package missing in audit","Security"],["short bag","Security"],["short shipment","Security"],["under security investigation","Security"],["barcode/qr mismatch","Security"]]);
-const BUCKETS=["0 days","1 days","2 days","3 days","4 days","5 days",">5 days"];
-const key=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ");
-const HEADER_ALIASES={
- waybill_number:["waybill_number","waybill number","waybill","wbn","awb","awb number"],
+const SR_REMARK=new Map([
+ ["added to bag","OPS"],["re-attempt at rcn","OPS"],
+ ["on hold. finance embargo","CS"],["on hold. recipient unable to accept delivery","CS"],
+ ["seller/cwh permanently closed","CS"],["brand box","CS"],
+ ["package missing in audit","Security"],["short bag","Security"],["short shipment","Security"],
+ ["under security investigation","Security"],["barcode/qr mismatch","Security"]
+]);
+const normHeader=v=>String(v??"").replace(/^\uFEFF/,"").trim().toLowerCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
+const normKey=v=>String(v??"").replace(/^\uFEFF/,"").trim().toUpperCase().replace(/\s+/g,"").replace(/[^A-Z0-9]/g,"");
+const ALIASES={
+ waybill_number:["waybill number","waybill","wbn","awb","awb number"],
  sr:["sr","sr name","sr description","shipment reason","reason"],
- rtag:["rtag","r tag","r-tag","r_tag"],
- flms:["flms","flms code","flms_code"],
- center_aging_bucket:["center_aging_bucket","center aging bucket","aging bucket","center aging"]
+ rtag:["rtag","r tag","r tag code","rtag code"],
+ flms:["flms","flms code","flms id","flms identifier"],
+ area:["area","area name"],
+ put_app:["put app","putapp","put app name","put app locality"]
 };
-const headers=r=>{
- const out=Object.fromEntries(Object.keys(r||{}).map(k=>[key(String(k).charCodeAt(0)===0xFEFF?String(k).slice(1):String(k)),k]));
- for(const [canonical,aliases] of Object.entries(HEADER_ALIASES)){
-  if(out[canonical])continue;
-  const found=aliases.find(alias=>out[key(alias)]);
-  if(found)out[canonical]=out[key(found)];
+function headers(row){
+ const out={};
+ for(const k of Object.keys(row||{}))out[normHeader(k)]=k;
+ for(const [canonical,aliases] of Object.entries(ALIASES)){
+  const found=[canonical.replace(/_/g," "),...aliases].find(x=>out[normHeader(x)]);
+  if(found)out[canonical]=out[normHeader(found)];
  }
  return out;
-};
-const get=(r,h,k)=>r?.[h[key(k)]];
-function bucket(v){const s=key(v);if(["0","0 day","0 days"].includes(s))return "0 days";if(["1","1 day","1 days"].includes(s))return "1 days";if(["2","2 day","2 days"].includes(s))return "2 days";if(["3","3 day","3 days"].includes(s))return "3 days";if(["4","4 day","4 days"].includes(s))return "4 days";if(["5","5 day","5 days"].includes(s))return "5 days";if([">5 days","> 5 days","more than 5 days"].includes(s))return ">5 days";return "";}
-function lookup(rows,k,v){const map=new Map(),dupes=new Set();for(const r of rows){const h=headers(r),raw=String(get(r,h,k)??"").trim();if(!raw)continue;const id=key(raw);if(map.has(id))dupes.add(id);else map.set(id,get(r,h,v));}for(const id of dupes)map.delete(id);return {map,dupes};}
-function count(rows){return rows.filter(r=>String(r.waybill_number??"").trim()).length;}
-function normalizeRemark(v){const s=String(v??"").trim();if(/^ops$/i.test(s))return "OPS";if(/^cs$/i.test(s))return "CS";if(/^security$/i.test(s))return "Security";return v??"";}
-function pivot(rows){const areas=[...new Set(rows.map(r=>String(r.Area)))].sort();const out=areas.map(area=>{const row={Area:area};let n=0;for(const b of BUCKETS){row[b]=rows.filter(r=>r.Area===area&&r._bucket===b).length;n+=row[b];}row["Grand Total"]=n;return row;});const total={Area:"Grand Total"};for(const b of BUCKETS)total[b]=out.reduce((n,r)=>n+r[b],0);total["Grand Total"]=out.reduce((n,r)=>n+r["Grand Total"],0);out.push(total);return out;}
-function morning(rows){const groups=["OPS","CS","Security",...new Set(rows.map(r=>String(r.Remark||"")).filter(x=>x&&!["OPS","CS","Security"].includes(x)))],out=[];for(const group of groups){const part=rows.filter(r=>String(r.Remark||"")===group);if(!part.length)continue;const sub={Remark:group,SR:"Subtotal"};for(const b of BUCKETS)sub[b]=0;for(const sr of [...new Set(part.map(r=>String(r.SR??"")))].sort()){const srRows=part.filter(r=>String(r.SR??"")===sr),line={Remark:"",SR:sr};for(const b of BUCKETS){line[b]=srRows.filter(r=>r._bucket===b).length;sub[b]+=line[b];}line["Grand Total"]=count(srRows);out.push(line);}sub["Grand Total"]=count(part);out.push(sub);}const total={Remark:"Grand Total",SR:""};for(const b of BUCKETS)total[b]=out.filter(r=>r.SR==="Subtotal").reduce((n,r)=>n+r[b],0);total["Grand Total"]=count(rows);out.push(total);return out;}
-function cs(rows){const part=rows.filter(r=>r.Remark==="CS"),clients=[...new Set(part.map(r=>String(r.client??"")))].sort(),out=clients.map(client=>({client,Count:count(part.filter(r=>String(r.client??"")===client))}));out.push({client:"Grand Total",Count:count(part)});return out;}
-function security(rows){const part=rows.filter(r=>r.Remark==="Security"),out=[];for(const sr of [...new Set(part.map(r=>String(r.SR??"")))].sort()){const srRows=part.filter(r=>String(r.SR??"")===sr),line={SR:sr};for(const b of BUCKETS)line[b]=srRows.filter(r=>r._bucket===b).length;line["Grand Total"]=count(srRows);out.push(line);}const total={SR:"Security Total"};for(const b of BUCKETS)total[b]=out.reduce((n,r)=>n+(r[b]||0),0);total["Grand Total"]=count(part);out.push(total);return out;}
-function processProjection(projection,areaRows,flmsRows){if(!projection.length)throw new Error("Projection file has no data rows.");const h=headers(projection[0]);for(const col of ["waybill_number","sr","rtag","flms","center_aging_bucket"])if(!h[col])throw new Error("Projection file missing required column: "+col+". Detected headers: "+Object.keys(projection[0]||{}).join(", "));const ah=headers(areaRows[0]||{}),fh=headers(flmsRows[0]||{});if(!ah.rtag||!ah.area)throw new Error("Area Master must contain rtag and Area columns.");const fkeys=Object.keys(fh);if(fkeys.length<2)throw new Error("FLMS Master needs code in column 1 and PUT APP in column 2.");const al=lookup(areaRows,"rtag","Area"),fl=lookup(flmsRows,fkeys[0],fkeys[1]);const rows=projection.map(src=>{const row=Object.fromEntries(Object.entries(src).filter(([k])=>!["area","put app"].includes(key(k))));const sh=headers(src),wb=sh.waybill_number;row[wb]=String(row[wb]??"").replace(/,/g,"");const sr=String(get(src,sh,"SR")??"").trim(),mapped=SR_REMARK.get(key(sr));if(mapped)row[sh.remark||"Remark"]=mapped;else if(sh.remark)row[sh.remark]=normalizeRemark(row[sh.remark]);const rtag=String(get(src,sh,"rtag")??"").trim(),flms=String(get(src,sh,"flms")??"").trim();row.Area=al.dupes.has(key(rtag))?"R-TAG pending":String(al.map.get(key(rtag))??"").trim()||"R-TAG pending";row["PUT APP"]=fl.dupes.has(key(flms))?"FLMS pending":String(fl.map.get(key(flms))??"").trim()||"FLMS pending";row._bucket=bucket(get(src,sh,"center_aging_bucket"));return row;});const enriched=rows.map(({_bucket,...r})=>r);return {enriched,morning:morning(rows),areaPivot:pivot(rows),cs:cs(rows),security:security(rows),stats:{total:rows.length,waybills:count(rows),areaPending:rows.filter(r=>r.Area==="R-TAG pending").length,flmsPending:rows.filter(r=>r["PUT APP"]==="FLMS pending").length,invalidBucket:rows.filter(r=>!r._bucket).length,duplicateAreaKeys:al.dupes.size,duplicateFlmsKeys:fl.dupes.size},buckets:BUCKETS};}
+}
+const get=(row,h,name)=>row?.[h[name]];
+function makeLookup(rows,keyColumn,valueColumn){
+ const map=new Map(),conflicts=new Set();
+ for(const row of rows||[]){
+  const k=normKey(row?.[keyColumn]),v=String(row?.[valueColumn]??"").trim();
+  if(!k||!v)continue;
+  if(!map.has(k))map.set(k,v);
+  else if(String(map.get(k)).trim().toLowerCase()!==v.toLowerCase())conflicts.add(k);
+ }
+ for(const k of conflicts)map.delete(k);
+ return {map,conflicts};
+}
+function resolveMasterColumns(rows,type){
+ const first=rows?.[0]||{},h=headers(first),keys=Object.keys(first);
+ if(type==="area"){
+  if(!h.rtag||!h.area)throw new Error("Area Master must contain columns named rtag and Area. Detected: "+keys.join(", "));
+  return {key:h.rtag,value:h.area};
+ }
+ const key=h.flms||keys[0];
+ const value=h.put_app||keys.find(k=>k!==key)||keys[1];
+ if(!key||!value)throw new Error("FLMS Master must contain FLMS code in column 1 and PUT APP in column 2. Detected: "+keys.join(", "));
+ return {key,value};
+}
+function processProjection(projection,areaRows,flmsRows){
+ if(!projection?.length)throw new Error("Projection file has no data rows.");
+ const h=headers(projection[0]),keys=Object.keys(projection[0]||{});
+ for(const col of ["waybill_number","sr","rtag","flms"])if(!h[col])throw new Error("Projection file missing required column: "+col+". Detected headers: "+keys.join(", "));
+ const areaCols=resolveMasterColumns(areaRows,"area"),flmsCols=resolveMasterColumns(flmsRows,"flms");
+ const area=makeLookup(areaRows,areaCols.key,areaCols.value);
+ const flms=makeLookup(flmsRows,flmsCols.key,flmsCols.value);
+ const rows=projection.map(src=>{
+  const sh=headers(src),row={...src};
+  const wb=sh.waybill_number;row[wb]=String(row[wb]??"").replace(/,/g,"");
+  const sr=String(get(src,sh,"sr")??"").trim(),mapped=SR_REMARK.get(normHeader(sr));
+  if(mapped)row[sh.remark||"Remark"]=mapped;
+  const rtagKey=normKey(get(src,sh,"rtag")),flmsKey=normKey(get(src,sh,"flms"));
+  row.Area=rtagKey&&!area.conflicts.has(rtagKey)?String(area.map.get(rtagKey)??"").trim()||"R-TAG pending":"R-TAG pending";
+  row["PUT APP"]=flmsKey&&!flms.conflicts.has(flmsKey)?String(flms.map.get(flmsKey)??"").trim()||"FLMS pending":"FLMS pending";
+  return row;
+ });
+ const areaMatched=rows.filter(r=>r.Area!=="R-TAG pending").length;
+ const flmsMatched=rows.filter(r=>r["PUT APP"]!=="FLMS pending").length;
+ return {enriched:rows,stats:{
+  total:rows.length,waybills:rows.filter(r=>String(r[h.waybill_number]??"").trim()).length,
+  areaMatched,areaPending:rows.length-areaMatched,flmsMatched,flmsPending:rows.length-flmsMatched,
+  blankRtag:rows.filter(r=>!normKey(get(r,headers(r),"rtag"))).length,
+  blankFlms:rows.filter(r=>!normKey(get(r,headers(r),"flms"))).length,
+  duplicateAreaKeys:area.conflicts.size,duplicateFlmsKeys:flms.conflicts.size,
+  areaMasterRows:areaRows.length,flmsMasterRows:flmsRows.length
+ }};
+}
 module.exports={processProjection};
