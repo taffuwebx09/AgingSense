@@ -37,7 +37,7 @@ function App() {
       <div className="sidebar-bottom"><div className="local-pill"><span/> Local processing planned</div><small>Morning Pendency Reports</small><small>Version 0.1.0 · Setup</small></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> {active}</div><div className="top-actions"><span className="status"><i/> Ready to configure</span><div className="avatar">T</div></div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> {active}</div><div className="topbar-credit">Made BY TAFAJJUL</div><div className="top-actions"><span className="status"><i/> Ready to configure</span><div className="avatar">T</div></div></header>
       <div className="page">
         {active==="Overview" && <>
           <section className="welcome"><div><div className="eyebrow">MORNING PENDENCY WORKSPACE</div><h1>Good morning. Let's get your reports ready.</h1><p>Clean, enrich and organize shipment data in one guided workflow.</p></div><div className="welcome-art"><div className="art-card"><span>Today's workflow</span><strong>04</strong><small>processing stages</small><div className="art-bars"><i/><i/><i/><i/></div></div><div className="sparkle">✦</div></div></section>
