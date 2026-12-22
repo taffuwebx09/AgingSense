@@ -1,0 +1,1 @@
+AgingSense installer icon placeholder. Replace app.ico with a 256x256 Windows .ico before packaging.
