@@ -34,7 +34,14 @@
       "desktop/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "build/app.ico",
+        "to": "app.ico"
+      }
+    ],
     "win": {
+      "icon": "build/app.ico",
       "target": [
         "nsis"
       ]
@@ -46,7 +53,9 @@
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "AgingSense",
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "installerIcon": "build/app.ico",
+      "uninstallerIcon": "build/app.ico"
     },
     "directories": {
       "output": "release"
