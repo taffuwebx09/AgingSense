@@ -13,7 +13,7 @@ window.addEventListener("message",event=>{
  if(event.source!==window||event.origin!==location.origin)return;
  const data=event.data;
  if(data?.source!=="agingsense-web")return;
- if(data.type==="AGINGSENSE_PING"){window.postMessage({source:"agingsense-extension",type:"AGINGSENSE_CHAT_READY"},location.origin);return;}
+ if(data.type==="AGINGSENSE_PING"){window.postMessage({source:"agingsense-extension",type:"AGINGSENSE_CHAT_READY",version:chrome.runtime.getManifest().version},location.origin);return;}
  if(data.type==="AGINGSENSE_OPEN_SENDER"){
   chrome.runtime.sendMessage({type:"AGINGSENSE_OPEN_SENDER"});
   return;
@@ -24,4 +24,4 @@ window.addEventListener("message",event=>{
  }
 });
 
-window.postMessage({source:"agingsense-extension",type:"AGINGSENSE_CHAT_READY"},location.origin);
+window.postMessage({source:"agingsense-extension",type:"AGINGSENSE_CHAT_READY",version:chrome.runtime.getManifest().version},location.origin);

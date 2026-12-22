@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgingSense · Google Chat</title><link rel="stylesheet" href="embedded.css"></head>
+<body><main id="root" hidden>
+<section id="settings" hidden>
+ <div class="connection-row"><div><strong>Google account</strong><span id="connection" class="muted" role="status">Checking connection…</span></div><button id="connect">Connect Google Account</button></div>
+ <label for="group">Default destination group</label><select id="group" disabled><option value="">Connect to load groups</option></select>
+ <div id="saved" class="muted" role="status">The selected group is saved in this Chrome profile.</div>
+</section>
+<section id="report" hidden>
+ <div class="report-meta"><div class="destination"><label>Destination group</label><strong id="destination">Checking saved group…</strong><span class="muted" id="rows"></span></div><div><label for="date">Report date</label><input id="date" type="date"></div></div>
+ <div id="empty" class="empty">Preparing the latest processed report…</div>
+ <div id="preview" hidden><h3 id="title"></h3><div class="image"><img id="pivot" alt="Area-wise pendency pivot table"></div><div class="file"><span class="file-icon">XLSX</span><div><strong id="filename"></strong><span id="size" class="muted"></span></div></div>
+ <label class="verify"><input type="checkbox" id="verify"><span>I have checked the group, date and report. Send the pivot image and Excel file as two messages.</span></label>
+ </div>
+ <button id="send" class="send" disabled>Send Report to Google Chat →</button>
+ <p id="receipt" class="muted" hidden></p>
+</section>
+<div id="status" role="status" aria-live="polite" hidden></div>
+</main><script type="module" src="embedded.js"></script></body></html>
