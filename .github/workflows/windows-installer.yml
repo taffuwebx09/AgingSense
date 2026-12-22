@@ -17,11 +17,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - name: Prepare AgingSense icon
-        shell: pwsh
-        run: |
-          $encoded = Get-Content -Raw "build/app.ico.base64"
-          [System.IO.File]::WriteAllBytes("build/app.ico", [System.Convert]::FromBase64String($encoded))
+      - run: npm run prepare:icon
       - run: npm run build
       - run: npm run desktop:build
       - uses: actions/upload-artifact@v4
