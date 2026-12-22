@@ -44,7 +44,8 @@ function App(){
  const [result,setResult]=useState(null),[activeReport,setActiveReport]=useState("enriched");
  const [restored,setRestored]=useState(false);
  const [reportView,setReportView]=useState("data");
- const [pivotGroup,setPivotGroup]=useState("facility");
+ const [pivotGroup,setPivotGroup]=useState("Area");
+ const [pivotColumn,setPivotColumn]=useState("center_aging_bucket");
  const [pivotMetric,setPivotMetric]=useState("waybill_number");
  const [pivotOperation,setPivotOperation]=useState("count");
  useEffect(()=>{(async()=>{try{const [masters,saved]=await Promise.all([apiFetch("/api/masters").then(r=>r.json()),apiFetch("/api/result").then(r=>r.json())]);if(masters.area){setMasterNames(v=>({...v,area:masters.area.name}));setAreaFile(masters.area);}if(masters.flms){setMasterNames(v=>({...v,flms:masters.flms.name}));setFlmsFile(masters.flms);}if(saved)setResult(normalizeResult(saved));}catch(e){setError("Local AgingSense backend is not connected. Open AgingSense using its Windows shortcut.");}finally{setRestored(true);}})();},[]);
@@ -54,17 +55,22 @@ function App(){
  const currentRows=result?.[activeReport]||[];
  const columns=useMemo(()=>currentRows.length?Object.keys(currentRows[0]):[],[currentRows]);
  const preview=currentRows.slice(0,100);
- const pivotRows=useMemo(()=>{
-  const groups=new Map();
+ const pivotData=useMemo(()=>{
+  const rows=new Map(),columnSet=new Set();let grandTotal=0;
   for(const row of currentRows){
-   const key=String(row[pivotGroup]??"(blank)").trim()||"(blank)";
-   if(!groups.has(key))groups.set(key,{group:key,count:0,total:0});
-   const item=groups.get(key);item.count++;
-   const n=Number(String(row[pivotMetric]??"").replace(/,/g,""));
-   if(Number.isFinite(n))item.total+=n;
+   const rowKey=String(row[pivotGroup]??"(blank)").trim()||"(blank)";
+   const colKey=String(row[pivotColumn]??"(blank)").trim()||"(blank)";
+   columnSet.add(colKey);if(!rows.has(rowKey))rows.set(rowKey,{values:new Map(),total:0});
+   const bucket=rows.get(rowKey);
+   const value=pivotOperation==="count"?(String(row.waybill_number??"").trim()?1:0):(Number(String(row[pivotMetric]??"").replace(/,/g,""))||0);
+   bucket.values.set(colKey,(bucket.values.get(colKey)||0)+value);bucket.total+=value;grandTotal+=value;
   }
-  return [...groups.values()].sort((x,y)=>x.group.localeCompare(y.group,undefined,{numeric:true}));
- },[currentRows,pivotGroup,pivotMetric]);
+  const columnKeys=[...columnSet].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
+  const rowKeys=[...rows.keys()].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
+  const columnTotals=Object.fromEntries(columnKeys.map(k=>[k,0]));
+  for(const row of rows.values())for(const [key,value] of row.values)columnTotals[key]=(columnTotals[key]||0)+value;
+  return {rowKeys,columnKeys,rows,columnTotals,grandTotal};
+ },[currentRows,pivotGroup,pivotColumn,pivotMetric,pivotOperation]);
  const fileInput=(label,file,onChange,hint)=><label className="upload-box"><span className="upload-icon">↑</span><span className="upload-title">{file?.name||label}</span><span className="upload-hint">{hint}</span><input type="file" accept=".csv,.xlsx,.xls" onChange={e=>onChange(e.target.files?.[0]||null)}/></label>;
  const nav=[["Overview","grid"],["Report Studio","chart"],["Memory","folder"],["Settings","settings"]];
  return <div className="app-shell">
@@ -94,7 +100,7 @@ function App(){
      {result&&<><div className="stats-grid"><div className="stat-card"><small>Total rows</small><strong>{result.stats.total.toLocaleString()}</strong></div><div className="stat-card"><small>Area pending</small><strong>{result.stats.areaPending.toLocaleString()}</strong></div><div className="stat-card"><small>PUT APP pending</small><strong>{result.stats.flmsPending.toLocaleString()}</strong></div><div className="stat-card"><small>FLMS matched</small><strong>{(result.stats.flmsMatched??0).toLocaleString()}</strong></div></div>
       <div className="report-toolbar"><div className="report-tabs">{tabs.map(([label,key])=><button key={key} className={activeReport===key?"report-tab selected":"report-tab"} onClick={()=>setActiveReport(key)}>{label}</button>)}</div><div className="report-actions"><button className="secondary-btn" onClick={()=>downloadReports(result)}>Download Enriched Projection</button><button className="remove-btn" onClick={clearResults}>Clear reports</button></div></div>
       <div className="view-switch"><button className={reportView==="data"?"view-btn active":"view-btn"} onClick={()=>setReportView("data")}>Data View</button><button className={reportView==="pivot"?"view-btn active":"view-btn"} onClick={()=>setReportView("pivot")}>Pivot Table</button></div>
-      {reportView==="data"?<div className="panel table-panel"><div className="table-heading"><div><h3>{tabs.find(t=>t[1]===activeReport)?.[0]}</h3><p>Previewing {Math.min(currentRows.length,100)} of {currentRows.length.toLocaleString()} rows.</p></div><span className="soft-badge">GENERATED</span></div><div className="table-scroll"><table><thead><tr>{columns.map(col=><th key={col}>{col}</th>)}</tr></thead><tbody>{preview.map((row,i)=><tr key={i}>{columns.map(col=><td key={col}>{String(row[col]??"")}</td>)}</tr>)}</tbody></table></div>{currentRows.length>100&&<p className="disclaimer">Only the first 100 rows are shown in this preview. The Excel download contains all Enriched Projection rows.</p>}</div>:<div className="panel table-panel"><div className="table-heading"><div><h3>Pivot Table</h3><p>Summarize all {currentRows.length.toLocaleString()} records by a selected field.</p></div><span className="soft-badge">PIVOT VIEW</span></div><div className="pivot-controls"><label>Rows / Group by<select value={pivotGroup} onChange={e=>setPivotGroup(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Measure<select value={pivotMetric} onChange={e=>setPivotMetric(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Calculation<select value={pivotOperation} onChange={e=>setPivotOperation(e.target.value)}><option value="count">Count of records</option><option value="sum">Sum of numeric values</option></select></label></div><div className="pivot-summary">Showing {pivotRows.length.toLocaleString()} groups · {currentRows.length.toLocaleString()} source rows</div><div className="table-scroll"><table><thead><tr><th>{pivotGroup}</th><th>{pivotOperation==="count"?"Count of records":"Sum of "+pivotMetric}</th></tr></thead><tbody>{pivotRows.map(row=><tr key={row.group}><td>{row.group}</td><td>{pivotOperation==="count"?row.count:row.total.toLocaleString()}</td></tr>)}</tbody></table></div></div>}
+      {reportView==="data"?<div className="panel table-panel"><div className="table-heading"><div><h3>{tabs.find(t=>t[1]===activeReport)?.[0]}</h3><p>Previewing {Math.min(currentRows.length,100)} of {currentRows.length.toLocaleString()} rows.</p></div><span className="soft-badge">GENERATED</span></div><div className="table-scroll"><table><thead><tr>{columns.map(col=><th key={col}>{col}</th>)}</tr></thead><tbody>{preview.map((row,i)=><tr key={i}>{columns.map(col=><td key={col}>{String(row[col]??"")}</td>)}</tr>)}</tbody></table></div>{currentRows.length>100&&<p className="disclaimer">Only the first 100 rows are shown in this preview. The Excel download contains all Enriched Projection rows.</p>}</div>:<div className="panel table-panel"><div className="table-heading"><div><h3>Pivot Table</h3><p>Summarize all {currentRows.length.toLocaleString()} records by a selected field.</p></div><span className="soft-badge">PIVOT VIEW</span></div><div className="pivot-controls"><label>Rows<select value={pivotGroup} onChange={e=>setPivotGroup(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Columns<select value={pivotColumn} onChange={e=>setPivotColumn(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Values<select value={pivotMetric} onChange={e=>setPivotMetric(e.target.value)}>{columns.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label>Calculation<select value={pivotOperation} onChange={e=>setPivotOperation(e.target.value)}><option value="count">Count</option><option value="sum">Sum</option></select></label></div><div className="pivot-summary">Rows: {pivotData.rowKeys.length.toLocaleString()} · Columns: {pivotData.columnKeys.length.toLocaleString()} · Source records: {currentRows.length.toLocaleString()}</div><div className="table-scroll"><table className="pivot-grid"><thead><tr><th>{pivotGroup}</th>{pivotData.columnKeys.map(key=><th key={key}>{key}</th>)}<th>Grand Total</th></tr></thead><tbody>{pivotData.rowKeys.map(rowKey=>{const row=pivotData.rows.get(rowKey);return <tr key={rowKey}><td>{rowKey}</td>{pivotData.columnKeys.map(colKey=><td key={colKey}>{(row.values.get(colKey)||0).toLocaleString()}</td>)}<td>{row.total.toLocaleString()}</td></tr>;})}<tr className="pivot-grand-total"><th>Grand Total</th>{pivotData.columnKeys.map(key=><th key={key}>{(pivotData.columnTotals[key]||0).toLocaleString()}</th>)}<th>{pivotData.grandTotal.toLocaleString()}</th></tr></tbody></table></div></div>}
      </>}
      {!result&&<div className="empty-state"><b>No reports generated yet</b><p>Upload a Projection file and both master files, then run processing.</p></div>}
     </>}
