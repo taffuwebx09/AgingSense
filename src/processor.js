@@ -76,7 +76,7 @@ export function buildFloorPendencyPivot(rows){
  const buckets=[...AGE_BUCKETS,...[...extraBuckets].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))];
  const areaTotals=new Map([...counts].map(([area,values])=>[area,[...values.values()].reduce((sum,value)=>sum+value,0)]));
  const areas=[...counts.keys()].sort((a,b)=>areaTotals.get(b)-areaTotals.get(a)||a.localeCompare(b,undefined,{numeric:true}));
- const table=[["Floor Pendency",...buckets,"Grand Total"]];
+ const table=[["Area",...buckets,"Grand Total"]];
  for(const area of areas){
   const values=buckets.map(bucket=>counts.get(area).get(bucket)||0);
   table.push([area,...values,values.reduce((sum,value)=>sum+value,0)]);
@@ -94,7 +94,19 @@ function stylePivot(ws,table){
   const cell=ws[XLSX.utils.encode_cell({r,c})];
   if(cell)cell.s=r===0||r===table.length-1?band:body;
  }
- ws["!cols"]=table[0].map((label,i)=>({wch:i===0?table.reduce((width,row)=>Math.max(width,String(row[0]).length+3),20):Math.max(12,String(label).length+3)}));
+ // Fit every column to the widest displayed cell, including bold header/total.
+ const ctx=typeof document!=="undefined"?document.createElement("canvas").getContext("2d"):null;
+ if(ctx)ctx.font='11pt Calibri, Arial, sans-serif';
+ const digitWidth=ctx?ctx.measureText("0").width:7.5;
+ const measure=(value,bold)=>{
+  const text=String(value??"");
+  if(ctx){ctx.font=(bold?"bold ":"")+'11pt Calibri, Arial, sans-serif';return ctx.measureText(text).width;}
+  return text.length*digitWidth*(bold?1.08:1);
+ };
+ ws["!cols"]=table[0].map((_,i)=>{
+  const widest=table.reduce((width,row,r)=>Math.max(width,measure(row[i],r===0||r===table.length-1)),0);
+  return {wch:Math.max(1,Math.ceil((widest/digitWidth+0.8)*10)/10)};
+ });
  ws["!rows"]=table.map(()=>({hpt:19}));
 }
 
