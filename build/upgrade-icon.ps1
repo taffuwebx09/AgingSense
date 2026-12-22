@@ -28,9 +28,10 @@ for ($i = 0; $i -lt $count; $i++) {
 }
 if ($bestLength -le 0) { throw "No valid image frame found in source icon." }
 
-$sourceStream = New-Object System.IO.MemoryStream(,$bytes[$bestOffset..($bestOffset + $bestLength - 1)])
+$frameBytes = [byte[]]$bytes[$bestOffset..($bestOffset + $bestLength - 1)]
+$sourceStream = [System.IO.MemoryStream]::new($frameBytes)
 $sourceImage = [System.Drawing.Image]::FromStream($sourceStream)
-$bitmap = New-Object System.Drawing.Bitmap(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$bitmap = [System.Drawing.Bitmap]::new(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 $graphics.Clear([System.Drawing.Color]::Transparent)
 $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -38,13 +39,13 @@ $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
 $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 $graphics.DrawImage($sourceImage, 0, 0, 256, 256)
 
-$pngStream = New-Object System.IO.MemoryStream
+$pngStream = [System.IO.MemoryStream]::new()
 $bitmap.Save($pngStream, [System.Drawing.Imaging.ImageFormat]::Png)
 $png = $pngStream.ToArray()
 
 # Write a standards-compliant single-frame 256x256 ICO containing PNG data.
-$out = New-Object System.IO.MemoryStream
-$writer = New-Object System.IO.BinaryWriter($out)
+$out = [System.IO.MemoryStream]::new()
+$writer = [System.IO.BinaryWriter]::new($out)
 $writer.Write([UInt16]0)
 $writer.Write([UInt16]1)
 $writer.Write([UInt16]1)
