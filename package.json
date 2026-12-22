@@ -37,8 +37,7 @@
     "win": {
       "target": [
         "nsis"
-      ],
-      "icon": "build/icon.ico"
+      ]
     },
     "nsis": {
       "oneClick": true,
@@ -49,8 +48,7 @@
       "shortcutName": "AgingSense"
     },
     "directories": {
-      "output": "release",
-      "buildResources": "build"
+      "output": "release"
     }
   }
 }
