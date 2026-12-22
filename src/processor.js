@@ -8,7 +8,7 @@ const SR_REMARK = new Map([
   ["under security investigation","Security"],["barcode/qr mismatch","Security"],
 ]);
 const BUCKETS=["0 days","1 days","2 days","3 days","4 days","5 days",">5 days"];
-const cleanKey=v=>String(v??"").trim().toLowerCase();
+const cleanKey=v=>String(v??"").trim().toLowerCase().replace(/\\s+/g," ");
 const headerMap=row=>Object.fromEntries(Object.keys(row||{}).map(k=>[cleanKey(k),k]));
 const get=(row,map,name)=>row?.[map[cleanKey(name)]];
 const normBucket=value=>{
@@ -66,14 +66,14 @@ export function processProjection(projectionRows,areaRows,flmsRows){
  if(!flmsKey||!flmsVal)throw new Error("FLMS Master must contain code in first column and PUT APP in second column.");
  const areaLookup=makeLookup(areaRows,[areaKey],[areaVal]);const flmsLookup=makeLookup(flmsRows,[flmsKey],[flmsVal]);
  const rows=projectionRows.map(original=>{
-  const row={...original};const h=headerMap(row);
+  const row=Object.fromEntries(Object.entries(original).filter(([key])=>!["area","put app"].includes(cleanKey(key))));const h=headerMap(original);
   const wbKey=h.waybill_number;let wb=String(row[wbKey]??"");row[wbKey]=wb.replace(/,/g,"");
-  const sr=String(get(row,h,"SR")??"").trim();const mapped=SR_REMARK.get(cleanKey(sr));const remarkKey=h.remark;
+  const sr=String(get(original,h,"SR")??"").trim();const mapped=SR_REMARK.get(cleanKey(sr));const remarkKey=h.remark;
   if(mapped)row[remarkKey||"Remark"]=mapped;else if(remarkKey)row[remarkKey]=normalizeRemark(row[remarkKey]);
-  const rtag=String(get(row,h,"rtag")??"").trim();const flms=String(get(row,h,"flms")??"").trim();
+  const rtag=String(get(original,h,"rtag")??"").trim();const flms=String(get(original,h,"flms")??"").trim();
   row.Area=areaLookup.duplicates.has(cleanKey(rtag))?"R-TAG pending":String(areaLookup.map.get(cleanKey(rtag))??"").trim()||"R-TAG pending";
   row["PUT APP"]=flmsLookup.duplicates.has(cleanKey(flms))?"FLMS pending":String(flmsLookup.map.get(cleanKey(flms))??"").trim()||"FLMS pending";
-  const bucket=normBucket(get(row,h,"center_aging_bucket"));row._bucket=bucket;
+  const bucket=normBucket(get(original,h,"center_aging_bucket"));row._bucket=bucket;
   return row;
  });
  const invalidBucket=rows.filter(r=>!r._bucket).length;
