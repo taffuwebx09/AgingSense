@@ -4,6 +4,29 @@ import {downloadReports} from "./processor.js";
 const API_BASE="http://127.0.0.1:4317";
 const apiFetch=(path,options)=>fetch(API_BASE+path,options);
 
+function normalizeResult(result){
+ if(!result || !Array.isArray(result.enriched)) return result;
+ return {
+  ...result,
+  enriched: result.enriched.map(source=>{
+   const row={...source};
+   if(Object.prototype.hasOwnProperty.call(row,"PUT APP")){
+    row.Put_App=row["PUT APP"];
+    delete row["PUT APP"];
+   }
+   for(const key of Object.keys(row)){
+    if(key.toLowerCase()==="waybill_number"){
+     let value=String(row[key]??"").replace(/,/g,"").trim();
+     while(value.startsWith("'")) value=value.slice(1);
+     row[key]=value;
+    }
+   }
+   return row;
+  })
+ };
+}
+
+
 const steps=[
  {title:"Waybill cleanup",detail:"Remove commas from waybill_number values.",tag:"Data cleanup"},
  {title:"SR → Remark mapping",detail:"Apply the approved 11 SR mappings to OPS, CS and Security.",tag:"Classification"},
