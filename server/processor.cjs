@@ -13,7 +13,8 @@ const ALIASES={
  rtag:["rtag","r tag","r tag code","rtag code"],
  flms:["flms","flms code","flms id","flms identifier"],
  area:["area","area name"],
- put_app:["put app","putapp","put app name","put app locality"]
+ put_app:["put app","putapp","put app name","put app locality"],
+ remark:["remark"]
 };
 function headers(row){
  const out={};
