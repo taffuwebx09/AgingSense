@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from "react";
-import {downloadReports} from "./processor.js";
+import {downloadReports,buildPivotView} from "./processor.js";
 
 const API_BASE="http://127.0.0.1:4317";
 const apiFetch=(path,options)=>fetch(API_BASE+path,options);
@@ -74,22 +74,7 @@ function App(){
  const pageSize=100;
  const pageCount=Math.max(1,Math.ceil(currentRows.length/pageSize));
  const preview=currentRows.slice(dataPage*pageSize,(dataPage+1)*pageSize);
- const pivotData=useMemo(()=>{
-  const rows=new Map(),columnSet=new Set();let grandTotal=0;
-  for(const row of currentRows){
-   const rowKey=String(row[pivotGroup]??"(blank)").trim()||"(blank)";
-   const colKey=String(row[pivotColumn]??"(blank)").trim()||"(blank)";
-   columnSet.add(colKey);if(!rows.has(rowKey))rows.set(rowKey,{values:new Map(),total:0});
-   const bucket=rows.get(rowKey);
-   const value=pivotOperation==="count"?(String(row[pivotMetric]??"").trim()?1:0):(Number(String(row[pivotMetric]??"").replace(/,/g,""))||0);
-   bucket.values.set(colKey,(bucket.values.get(colKey)||0)+value);bucket.total+=value;grandTotal+=value;
-  }
-  const columnKeys=[...columnSet].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
-  const rowKeys=[...rows.keys()].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
-  const columnTotals=Object.fromEntries(columnKeys.map(k=>[k,0]));
-  for(const row of rows.values())for(const [key,value] of row.values)columnTotals[key]=(columnTotals[key]||0)+value;
-  return {rowKeys,columnKeys,rows,columnTotals,grandTotal};
- },[currentRows,pivotGroup,pivotColumn,pivotMetric,pivotOperation]);
+ const pivotData=useMemo(()=>buildPivotView(currentRows,pivotGroup,pivotColumn,pivotMetric,pivotOperation),[currentRows,pivotGroup,pivotColumn,pivotMetric,pivotOperation]);
  const fileInput=(label,file,onChange,hint,inputKey,disabled=false)=><label className="upload-box"><span className="upload-icon">↑</span><span className="upload-title">{file?.name||label}</span><span className="upload-hint">{hint}</span><input key={inputKey} disabled={disabled} type="file" accept=".csv,.xlsx,.xls" onChange={e=>onChange(e.target.files?.[0]||null)}/></label>;
  const projectionBusy=!restored||processing||deleting;
  const removeSelectedButton=projectionFile&&<button type="button" className="remove-btn" disabled={projectionBusy} onClick={removeProjectionFile}>Remove selected file</button>;

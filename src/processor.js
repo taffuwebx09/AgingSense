@@ -16,9 +16,41 @@ function normalizeAge(value){
 }
 function normalizeArea(value){
  const raw=String(value??"").trim();
- if(!raw||/^(?:#n\/a|n\/a|r[- ]?tag pending)$/i.test(raw))return "#N/A";
+ if(!raw||/^(?:#n\/a|n\/a|r[- ]?tag pending)$/i.test(raw))return "R-TAG pending";
  const known=AREA_ORDER.find(label=>label.toLowerCase()===raw.toLowerCase());
  return known||raw;
+}
+
+const AGE_FIELDS=["center aging bucket","aging bucket","center aging"];
+const AREA_FIELDS=["area","area name"];
+const WAYBILL_FIELDS=["waybill number","waybill","wbn","awb","awb number"];
+const textKey=value=>String(value??"").trim()||"(blank)";
+const naturalOrder=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
+function resolvePivotField(records,field){
+ const keys=Object.keys(records[0]||{});
+ if(keys.includes(field))return field;
+ const name=normalizedHeader(field);
+ const aliases=[AGE_FIELDS,AREA_FIELDS,WAYBILL_FIELDS].find(list=>list.includes(name));
+ return aliases?findColumn(keys,aliases)||field:field;
+}
+export function buildPivotView(records,pivotGroup,pivotColumn,pivotMetric,pivotOperation){
+ const groupKey=resolvePivotField(records,pivotGroup),columnKey=resolvePivotField(records,pivotColumn),metricKey=resolvePivotField(records,pivotMetric);
+ const normalize=(field,value)=>AGE_FIELDS.includes(normalizedHeader(field))?normalizeAge(value):AREA_FIELDS.includes(normalizedHeader(field))?normalizeArea(value):textKey(value);
+ const agingColumns=AGE_FIELDS.includes(normalizedHeader(columnKey));
+ const rows=new Map(),columnSet=new Set();let grandTotal=0;
+ for(const row of records){
+  const rowKey=normalize(groupKey,row[groupKey]),colKey=normalize(columnKey,row[columnKey]);
+  columnSet.add(colKey);if(!rows.has(rowKey))rows.set(rowKey,{values:new Map(),total:0});
+  const bucket=rows.get(rowKey);
+  const metricValue=row[metricKey];
+  const value=pivotOperation==="count"?(WAYBILL_FIELDS.includes(normalizedHeader(metricKey))?Number(Boolean(cleanWaybill(metricValue))):Number(Boolean(String(metricValue??"").trim()))):(Number(String(metricValue??"").replace(/,/g,""))||0);
+  bucket.values.set(colKey,(bucket.values.get(colKey)||0)+value);bucket.total+=value;grandTotal+=value;
+ }
+ const columnKeys=agingColumns&&records.length?[...AGE_BUCKETS,...[...columnSet].filter(key=>!AGE_BUCKETS.includes(key)).sort(naturalOrder)]:[...columnSet].sort(naturalOrder);
+ const rowKeys=[...rows.keys()].sort((a,b)=>rows.get(b).total-rows.get(a).total||naturalOrder(a,b));
+ const columnTotals=Object.fromEntries(columnKeys.map(key=>[key,0]));
+ for(const row of rows.values())for(const [key,value] of row.values)columnTotals[key]=(columnTotals[key]||0)+value;
+ return {rowKeys,columnKeys,rows,columnTotals,grandTotal};
 }
 
 export function buildFloorPendencyPivot(rows){
@@ -42,13 +74,8 @@ export function buildFloorPendencyPivot(rows){
   grandTotal++;
  }
  const buckets=[...AGE_BUCKETS,...[...extraBuckets].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))];
- const areas=[...counts.keys()].sort((a,b)=>{
-  if(a==="#N/A")return b==="#N/A"?0:1;
-  if(b==="#N/A")return -1;
-  const i=AREA_ORDER.indexOf(a),j=AREA_ORDER.indexOf(b);
-  if(i>=0||j>=0)return (i<0?AREA_ORDER.length:i)-(j<0?AREA_ORDER.length:j);
-  return a.localeCompare(b,undefined,{numeric:true});
- });
+ const areaTotals=new Map([...counts].map(([area,values])=>[area,[...values.values()].reduce((sum,value)=>sum+value,0)]));
+ const areas=[...counts.keys()].sort((a,b)=>areaTotals.get(b)-areaTotals.get(a)||a.localeCompare(b,undefined,{numeric:true}));
  const table=[["Floor Pendency",...buckets,"Grand Total"]];
  for(const area of areas){
   const values=buckets.map(bucket=>counts.get(area).get(bucket)||0);
