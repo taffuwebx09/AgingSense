@@ -57,7 +57,7 @@ function processProjection(projection,areaRows,flmsRows){
  const flms=makeLookup(flmsRows,flmsCols.key,flmsCols.value);
  const rows=projection.map(src=>{
   const sh=headers(src),row={...src};
-  const wb=sh.waybill_number;row[wb]=String(row[wb]??"").replace(/,/g,"").replace(/^\x27+/,"").trim();
+  const wb=sh.waybill_number;let cleanedWaybill=String(row[wb]??"").replace(/,/g,"").trim();while(cleanedWaybill&&[39,34,96,8216,8217,180].map(String.fromCharCode).includes(cleanedWaybill.charCodeAt(0)))cleanedWaybill=cleanedWaybill.slice(1);row[wb]=cleanedWaybill;
   const sr=String(get(src,sh,"sr")??"").trim(),mapped=SR_REMARK.get(normHeader(sr));
   if(mapped)row[sh.remark||"Remark"]=mapped;
   const rtagKey=normKey(get(src,sh,"rtag")),flmsKey=normKey(get(src,sh,"flms"));
