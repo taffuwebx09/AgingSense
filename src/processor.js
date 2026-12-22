@@ -1,13 +1,100 @@
-import * as XLSX from "xlsx";
-export function downloadReports(result){
+import XLSX from "xlsx-js-style";
+
+const AGE_BUCKETS=["0 days","1 days","2 days","3 days","4 days","5 days",">5 days"];
+const AREA_ORDER=["Yogichowk","LH_Road","Punagam","Main_Road","NDC","Simada","Processing","Polygons","ORC","Limbayat","Godadara"];
+const normalizedHeader=value=>String(value??"").trim().toLowerCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
+const findColumn=(keys,aliases)=>aliases.map(alias=>keys.find(key=>normalizedHeader(key)===alias)).find(Boolean);
+const cleanWaybill=value=>String(value??"").replace(/,/g,"").trim().replace(/^[\x27"\x60\u2018\u2019\u00b4]+/,"").trim();
+function normalizeAge(value){
+ const raw=String(value??"").trim();
+ if(!raw)return "(blank)";
+ const text=raw.toLowerCase().replace(/\s+/g,"");
+ if(/^(?:>5|5\+|6\+|>=6)(?:days?|d)?$/.test(text)||/^(?:morethan5|over5)(?:days?|d)?$/.test(text))return ">5 days";
+ const match=text.match(/^(\d+)(?:days?|d)?$/);
+ if(match){const n=Number(match[1]);return n>5?">5 days":n+" days";}
+ return raw;
+}
+function normalizeArea(value){
+ const raw=String(value??"").trim();
+ if(!raw||/^(?:#n\/a|n\/a|r[- ]?tag pending)$/i.test(raw))return "#N/A";
+ const known=AREA_ORDER.find(label=>label.toLowerCase()===raw.toLowerCase());
+ return known||raw;
+}
+
+export function buildFloorPendencyPivot(rows){
+ const keySet=new Set();
+ for(const row of rows)for(const key of Object.keys(row))keySet.add(key);
+ const keys=[...keySet];
+ const areaKey=keys.includes("Area")?"Area":findColumn(keys,["area","area name"]);
+ const ageKey=findColumn(keys,["center aging bucket","aging bucket","center aging"]);
+ const waybillKey=findColumn(keys,["waybill number","waybill","wbn","awb","awb number"]);
+ if(!areaKey||!ageKey||!waybillKey)throw new Error("Pivot Table requires Area, center_aging_bucket and waybill_number columns in the Projection data.");
+ const counts=new Map(),totals=new Map(),extraBuckets=new Set();
+ let grandTotal=0;
+ for(const row of rows){
+  const area=normalizeArea(row[areaKey]),bucket=normalizeAge(row[ageKey]);
+  if(!AGE_BUCKETS.includes(bucket))extraBuckets.add(bucket);
+  if(!counts.has(area))counts.set(area,new Map());
+  if(!cleanWaybill(row[waybillKey]))continue;
+  const group=counts.get(area);
+  group.set(bucket,(group.get(bucket)||0)+1);
+  totals.set(bucket,(totals.get(bucket)||0)+1);
+  grandTotal++;
+ }
+ const buckets=[...AGE_BUCKETS,...[...extraBuckets].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))];
+ const areas=[...counts.keys()].sort((a,b)=>{
+  if(a==="#N/A")return b==="#N/A"?0:1;
+  if(b==="#N/A")return -1;
+  const i=AREA_ORDER.indexOf(a),j=AREA_ORDER.indexOf(b);
+  if(i>=0||j>=0)return (i<0?AREA_ORDER.length:i)-(j<0?AREA_ORDER.length:j);
+  return a.localeCompare(b,undefined,{numeric:true});
+ });
+ const table=[["Floor Pendency",...buckets,"Grand Total"]];
+ for(const area of areas){
+  const values=buckets.map(bucket=>counts.get(area).get(bucket)||0);
+  table.push([area,...values,values.reduce((sum,value)=>sum+value,0)]);
+ }
+ table.push(["Grand Total",...buckets.map(bucket=>totals.get(bucket)||0),grandTotal]);
+ return table;
+}
+
+function stylePivot(ws,table){
+ const edge={style:"thin",color:{rgb:"000000"}};
+ const border={top:edge,bottom:edge,left:edge,right:edge};
+ const body={font:{name:"Calibri",sz:11,color:{rgb:"000000"}},alignment:{horizontal:"center",vertical:"center"},border};
+ const band={...body,font:{...body.font,bold:true},fill:{patternType:"solid",fgColor:{rgb:"9DC3E6"}}};
+ for(let r=0;r<table.length;r++)for(let c=0;c<table[0].length;c++){
+  const cell=ws[XLSX.utils.encode_cell({r,c})];
+  if(cell)cell.s=r===0||r===table.length-1?band:body;
+ }
+ ws["!cols"]=table[0].map((label,i)=>({wch:i===0?table.reduce((width,row)=>Math.max(width,String(row[0]).length+3),20):Math.max(12,String(label).length+3)}));
+ ws["!rows"]=table.map(()=>({hpt:19}));
+}
+
+export function buildReportWorkbook(result){
  const rows=result?.enriched||[];
  if(!rows.length)throw new Error("No Enriched Projection rows are available to download.");
  const wb=XLSX.utils.book_new();
- const exportRows=rows.map(row=>{const copy={...row};if(Object.prototype.hasOwnProperty.call(copy,"PUT APP")){copy.Put_App=copy["PUT APP"];delete copy["PUT APP"];}for(const key of Object.keys(copy)){if(key.toLowerCase()==="waybill_number"){let value=String(copy[key]??"").replace(/,/g,"").trim();while(value&&[39,34,96,8216,8217,180].includes(value.charCodeAt(0)))value=value.slice(1);copy[key]=value;}}return copy;});
+ const exportRows=rows.map(row=>{
+  const copy={...row};
+  if(Object.prototype.hasOwnProperty.call(copy,"PUT APP")){copy.Put_App=copy["PUT APP"];delete copy["PUT APP"];}
+  for(const key of Object.keys(copy)){
+   if(["waybill number","waybill","wbn","awb","awb number"].includes(normalizedHeader(key)))copy[key]=cleanWaybill(copy[key]);
+  }
+  return copy;
+ });
  const ws=XLSX.utils.json_to_sheet(exportRows);
- ws["!cols"]=Object.keys(rows[0]||{}).map(k=>({wch:Math.max(12,Math.min(36,k.length+4))}));
+ ws["!cols"]=Object.keys(exportRows[0]||{}).map(k=>({wch:Math.max(12,Math.min(36,k.length+4))}));
  ws["!autofilter"]={ref:ws["!ref"]};
  ws["!freeze"]={xSplit:0,ySplit:1};
  XLSX.utils.book_append_sheet(wb,ws,"Enriched Projection");
- XLSX.writeFile(wb,"AgingSense_Enriched_Projection.xlsx");
+ const table=buildFloorPendencyPivot(exportRows);
+ const pivot=XLSX.utils.aoa_to_sheet(table);
+ stylePivot(pivot,table);
+ XLSX.utils.book_append_sheet(wb,pivot,"Pivot Table");
+ return wb;
+}
+
+export function downloadReports(result){
+ XLSX.writeFile(buildReportWorkbook(result),"AgingSense_Enriched_Projection.xlsx");
 }
