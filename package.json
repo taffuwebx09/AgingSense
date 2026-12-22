@@ -37,8 +37,7 @@
     "win": {
       "target": [
         "nsis"
-      ],
-      "icon": "build/app.ico"
+      ]
     },
     "nsis": {
       "oneClick": true,
