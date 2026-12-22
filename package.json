@@ -37,15 +37,17 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "build/app.ico"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
       "allowToChangeInstallationDirectory": false,
-      "createDesktopShortcut": true,
+      "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "AgingSense"
+      "shortcutName": "AgingSense",
+      "runAfterFinish": true
     },
     "directories": {
       "output": "release"
