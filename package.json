@@ -8,8 +8,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "desktop:dev": "electron .",
-    "desktop:build": "npm run build && electron-builder --win nsis --publish never",
-    "postinstall": "electron-builder install-app-deps"
+    "desktop:build": "npm run prepare:icon && npm run build && electron-builder --win nsis --publish never",
+    "postinstall": "electron-builder install-app-deps",
+    "prepare:icon": "node -e \"const fs=require('fs');fs.mkdirSync('build',{recursive:true});fs.writeFileSync('build/app.ico',Buffer.from(fs.readFileSync('build/app.ico.base64','utf8').trim(),'base64'))\"",
+    "predesktop:dev": "npm run prepare:icon"
   },
   "dependencies": {
     "react": "^18.3.1",
