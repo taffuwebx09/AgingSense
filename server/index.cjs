@@ -15,6 +15,9 @@ const RESULT_PATH=path.join(DATA_DIR,"latest-result.json");
 fs.mkdirSync(MASTER_DIR,{recursive:true});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:150*1024*1024}});
 app.disable("x-powered-by");
+const ALLOWED_ORIGINS=new Set(["https://agingsense.vercel.app","https://www.agingsense.vercel.app"]);
+app.use((req,res,next)=>{const origin=req.headers.origin;if(origin&&ALLOWED_ORIGINS.has(origin)){res.setHeader("Access-Control-Allow-Origin",origin);res.setHeader("Vary","Origin");res.setHeader("Access-Control-Allow-Methods","GET,POST,DELETE,OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");}if(req.method==="OPTIONS")return res.sendStatus(204);next();});
+
 app.use(express.json({limit:"10mb"}));
 app.get("/api/health",(req,res)=>res.json({ok:true,app:"AgingSense",version:"1.0.0"}));
 function rowsFromBuffer(buffer){const wb=XLSX.read(buffer,{type:"buffer",cellDates:true});const sheet=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(sheet,{defval:""});}
