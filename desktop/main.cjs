@@ -6,7 +6,7 @@ const http=require("node:http");
 let backend=null,tray=null,quitting=false;
 const hasLock=app.requestSingleInstanceLock();
 if(!hasLock)app.quit();
-const PORT=4317,URL="http://127.0.0.1:"+PORT,FRONTEND_URL="https://agingsense.vercel.app/";
+const PORT=4317,URL="http://127.0.0.1:"+PORT,FRONTEND_URL=URL+"/";
 function health(){return new Promise(resolve=>{const req=http.get(URL+"/api/health",res=>resolve(res.statusCode===200));req.on("error",()=>resolve(false));req.setTimeout(700,()=>{req.destroy();resolve(false);});});}
 async function waitReady(){for(let i=0;i<60;i++){if(await health())return true;await new Promise(r=>setTimeout(r,500));}return false;}
 async function startBackend(){if(await health())return;const serverPath=path.join(app.getAppPath(),"server","index.cjs");backend=spawn(process.execPath,[serverPath],{env:{...process.env,ELECTRON_RUN_AS_NODE:"1"},windowsHide:true,stdio:"ignore",detached:false});backend.on("exit",code=>{backend=null;if(!quitting&&code!==0)dialog.showErrorBox("AgingSense","Local processing service stopped unexpectedly.");});}
