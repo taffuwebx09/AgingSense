@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - run: node --test tests/sr-mapping.test.cjs
       - run: npm install
       - run: npm run prepare:icon
       - run: npm run build
