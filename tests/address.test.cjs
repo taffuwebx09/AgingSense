@@ -1,0 +1,53 @@
+const assert=require("node:assert/strict");
+const {test}=require("node:test");
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const {createAddressStore,cleanWaybill}=require("../server/address.cjs");
+const {processProjection}=require("../server/processor.cjs");
+const ZIP_BASE64="UEsDBBQAAAAIAHMZmV14l6cEZwAAAIgAAAAKAAAAbWFzdGVyLmNzditPytMpSkxJiTfQyUzPyy9K5VI3NDI2MTUzt7A0gLB0lBx1FJJy8pOzuYpTk/PzUhRyMvNSlXQSuRLQlJrr+DnqJHEZoAJDHZ/UxJTMvHSFqtSifJ1kLqBaHf+8VJ0KMCukPB/IAgBQSwECFAMUAAAACABzGZldeJenBGcAAACIAAAACgAAAAAAAAAAAAAAgAEAAAAAbWFzdGVyLmNzdlBLBQYAAAAAAQABADgAAACPAAAAAAA=";
+test("address master ZIP, conflict handling, exact WBN, recovery and local persistence",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"aging-address-test-"));
+ try{
+  const store=createAddressStore(dir);
+  const zip=path.join(dir,"master.zip");fs.writeFileSync(zip,Buffer.from(ZIP_BASE64,"base64"));
+  const meta=await store.importMaster(zip,"master.zip");
+  assert.equal(meta.rowCount,5);assert.equal(meta.indexed,2);assert.equal(meta.conflicts,1);
+  const W=["\x271234567890123456","\x601234567890123457","0000000000000001","123","99"];
+  const source=W.map((waybill_number,i)=>({waybill_number,rtag:"A",flms:"F",sr:i===0?"Weight captured":"Added to bag",bag_type:"Dispatch",center_aging_bucket:"0 days"}));
+  const result=processProjection(source,[{rtag:"A",Area:"Punagam"}],[{flms:"F","PUT APP":"P"}]);
+  const original=result.enriched.map(r=>({...r}));
+  store.enrich(result,{fresh:true});
+  assert.deepEqual(result.enriched.map(r=>r.Address),["A, block\nsecond line","N/A","Leading zero","N/A","N/A"]);
+  assert.deepEqual([...store.summarize(result)],["1234567890123457","123","99"]);
+  assert.equal(result.stats.addressMatched,2);assert.equal(result.stats.addressPendingWaybills,3);
+  const hq=path.join(dir,"hq.csv");
+  fs.writeFileSync(hq,"Waybill,Return Address,Client\n1234567890123456,Do not overwrite,x\n\x271234567890123457,Recovered,x\n123,Conflicting 1,x\n123,Conflicting 2,x\n99,,x\n9999,Not requested,x\n");
+  const recovered=await store.recover(result,hq,"hq.csv");
+  assert.equal(recovered.recovery.recoveredRows,1);assert.equal(recovered.recovery.conflicts,1);
+  assert.deepEqual(result.enriched.map(r=>r.Address),["A, block\nsecond line","Recovered","Leading zero","N/A","N/A"]);
+  assert.equal(result.stats.addressPending,2);
+  assert.deepEqual(result.enriched.map(({Address,...r})=>r),original);
+  const reopened=createAddressStore(dir);
+  const fresh=processProjection(source,[{rtag:"A",Area:"Punagam"}],[{flms:"F","PUT APP":"P"}]);
+  reopened.enrich(fresh,{fresh:true});assert.equal(fresh.enriched[1].Address,"Recovered");
+  const invalid=path.join(dir,"bad.csv");fs.writeFileSync(invalid,"wrong,columns\n123,no\n");
+  await assert.rejects(()=>reopened.importMaster(invalid,"bad.csv"),/Required columns/);
+  assert.equal(reopened.metadata().id,meta.id);
+  assert.equal(reopened.lookup(new Set(["1234567890123456"])).get("1234567890123456"),"A, block\nsecond line");
+  const newer=path.join(dir,"new.csv");fs.writeFileSync(newer,"wbn,radd_0\n1234567890123457,New primary address\n99,New match\n");
+  await reopened.importMaster(newer,"new.csv");
+  reopened.enrich(fresh);assert.equal(fresh.enriched[1].Address,"Recovered");assert.equal(fresh.enriched[4].Address,"New match");
+  reopened.enrich(fresh,{fresh:true});assert.equal(fresh.enriched[1].Address,"New primary address");
+  const {buildReportWorkbook,buildFloorPendencyPivot}=await import("../src/processor.js");
+  const XLSX=(await import("xlsx-js-style")).default;
+  assert.deepEqual(buildFloorPendencyPivot(result.enriched),buildFloorPendencyPivot(original));
+  const workbook=buildReportWorkbook(result);
+  const exported=XLSX.utils.sheet_to_json(workbook.Sheets["Enriched Projection"]);
+  assert.equal(exported[0].waybill_number,"1234567890123456");assert.equal(exported[0].Address,"A, block\nsecond line");assert.equal(exported[1].Address,"Recovered");
+  assert.equal(exported[2].waybill_number,"0000000000000001");
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test("cleanup retains exact digits and leading zeroes; no numeric coercion",()=>{
+ assert.equal(cleanWaybill(" `1234567890123457 "),"1234567890123457");
+ assert.equal(cleanWaybill("'1,234,567,890,123,456"),"1234567890123456");
+ assert.equal(cleanWaybill("0000000000000001"),"0000000000000001");
+});

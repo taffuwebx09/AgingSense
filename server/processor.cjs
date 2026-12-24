@@ -1,3 +1,4 @@
+const {cleanWaybill}=require("./address.cjs");
 // Normalize both configured SR reasons and incoming values using the same rules.
 const normSR=v=>String(v??"").replace(/^\uFEFF/,"").toLowerCase().replace(/[._\-\u2010-\u2015\u2212]+/g," ").replace(/\s+/g," ").trim();
 const SR_REMARK=new Map([
@@ -60,7 +61,7 @@ function processProjection(projection,areaRows,flmsRows){
  const flms=makeLookup(flmsRows,flmsCols.key,flmsCols.value);
  const rows=projection.map(src=>{
   const sh=headers(src),row={...src};
-  const wb=sh.waybill_number;let cleanedWaybill=String(row[wb]??"").replace(/,/g,"").trim();while(cleanedWaybill&&[39,34,96,8216,8217,180].map(String.fromCharCode).includes(cleanedWaybill.charCodeAt(0)))cleanedWaybill=cleanedWaybill.slice(1);row[wb]=cleanedWaybill;
+  const wb=sh.waybill_number;row[wb]=cleanWaybill(row[wb]);
   const sr=String(get(src,sh,"sr")??"").trim(),mapped=SR_REMARK.get(normSR(sr));
   if(mapped)row[sh.remark||"Remark"]=mapped;
   const rtagKey=normKey(get(src,sh,"rtag")),flmsKey=normKey(get(src,sh,"flms"));

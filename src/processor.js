@@ -4,7 +4,7 @@ const AGE_BUCKETS=["0 days","1 days","2 days","3 days","4 days","5 days",">5 day
 const AREA_ORDER=["Yogichowk","LH_Road","Punagam","Main_Road","NDC","Simada","Processing","Polygons","ORC","Limbayat","Godadara"];
 const normalizedHeader=value=>String(value??"").trim().toLowerCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
 const findColumn=(keys,aliases)=>aliases.map(alias=>keys.find(key=>normalizedHeader(key)===alias)).find(Boolean);
-const cleanWaybill=value=>String(value??"").replace(/,/g,"").trim().replace(/^[\x27"\x60\u2018\u2019\u00b4]+/,"").trim();
+export const cleanWaybill=value=>String(value??"").replace(/^\uFEFF/,"").replace(/,/g,"").trim().replace(/^[\x27"\x60\u2018\u2019\u00b4\s]+/,"").replace(/\s+/g,"");
 function normalizeAge(value){
  const raw=String(value??"").trim();
  if(!raw)return "(blank)";
