@@ -165,6 +165,7 @@ function App(){
     {active==="Overview"&&<>
      <section className="welcome"><div><div className="eyebrow">MORNING PENDENCY WORKSPACE</div><h1>Good morning. Let's get your reports ready.</h1><p>Clean, enrich and organize shipment data in one guided workflow.</p></div><div className="welcome-art"><div className="art-card"><span>{new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})}</span><strong>{String(steps.length).padStart(2,"0")}</strong><small>processing stages</small><div className="art-bars"><i/><i/><i/><i/></div></div><div className="sparkle">✦</div></div></section>
      {!backendConnected&&<DownloadTools connected={backendConnected} checking={checkingBackend} chatReady={chatReady} onCheck={restoreBackend} compact/>}
+     {backendConnected&&<>
      <div className="section-heading"><div><h2>Processing workflow</h2><p>Five stages, including exact Waybill address lookup.</p></div><span className="soft-badge">WORKFLOW OVERVIEW</span></div>
      <div className="step-grid">{steps.map((s,i)=><article className="step-card" key={s.title}><div className="step-top"><span className={"step-number n"+i}>{String(i+1).padStart(2,"0")}</span><span className="step-tag">{s.tag}</span></div><h3>{s.title}</h3><p>{s.detail}</p><div className="step-line"><span style={{width:(i+1)/steps.length*100+"%"}}/></div></article>)}</div>
      {backendConnected&&<div className="download-overview-link"><div><b>Download Tools</b><small>Windows setup and Chrome extension</small></div><button className="secondary-btn" onClick={()=>setActive("Download Tools")}>View downloads ↗</button></div>}
@@ -178,6 +179,7 @@ function App(){
       {!addressMaster&&<p className="address-hint">Address Master not loaded. <button className="text-button" onClick={()=>setActive("Memory")}>Upload master in Memory ↗</button></p>}
      </section>
      <div className="note-strip"><span>✦</span><p><b>Persistent local memory.</b> Master files and generated reports are saved under your Windows AppData folder. Processing runs in the local Node.js backend; no report email is sent.</p></div>
+     </>}
     </>}
     {active==="Download Tools"&&<>
      <div className="page-title"><div className="eyebrow">WORKSPACE SETUP</div><h1>Download Tools</h1><p>Everything you need to run AgingSense on your Windows PC.</p></div>
