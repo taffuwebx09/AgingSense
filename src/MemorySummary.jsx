@@ -29,7 +29,7 @@ export default function MemorySummary({connected,area,flms,address,recovered,res
    <div className="memory-inventory-scroll"><table className="memory-inventory"><thead><tr><th>Dataset</th><th>File / source</th><th>Records</th><th>Last updated</th><th>Status</th></tr></thead><tbody>
     {inventory.map(row=><tr key={row.label}><td><b>{row.label}</b></td><td className="memory-filename">{row.file?.name||(row.file&&row.cache?"Saved address cache":"—")}</td><td className="memory-count"><b>{count(row.value)}</b>{row.note&&<small>{row.note}</small>}</td><td>{date(row.file?.updatedAt)}</td><td><span className={"memory-status "+(row.file?"is-saved":"")}>{row.file?row.report?"Processed":"Saved":row.cache&&recovered===undefined?"Not reported":row.report?"Not processed":"Not uploaded"}</span></td></tr>)}
    </tbody></table></div>
-   {stats&&<div className="memory-coverage"><div><b>Area lookup</b><span>{count(stats.areaMatched)} matched · {count(stats.areaPending)} pending</span></div><div><b>PUT APP lookup</b><span>{count(stats.flmsMatched)} matched · {count(stats.flmsPending)} pending</span></div><div><b>Address lookup</b><span>{count(stats.addressMatched)} matched · {count(stats.addressPending)} N/A</span></div></div>}
+   {stats&&<div className="memory-coverage"><div><b>Area Lookup</b><span>{count(stats.areaMatched)} matched · {count(stats.areaPending)} pending</span></div><div><b>Put-App</b><span>{count(stats.flmsMatched)} matched · {count(stats.flmsPending)} pending</span></div><div><b>Address Lookup</b><span>{count(stats.addressMatched)} matched · {count(stats.addressPending)} N/A</span></div></div>}
   </>}
  </section>;
 }

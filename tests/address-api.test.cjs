@@ -17,6 +17,13 @@ test("local address endpoints preserve Projection and masters while recovering N
  try{
   let ready=false;for(let i=0;i<100;i++){try{const r=await fetch(base+"/api/health");if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
   assert.equal(ready,true);assert.equal(child.exitCode,null);
+  const preflight=origin=>fetch(base+"/api/process",{method:"OPTIONS",headers:{Origin:origin,"Access-Control-Request-Method":"POST","Access-Control-Request-Private-Network":"true"}});
+  const trusted=await preflight("https://agingsense.vercel.app");
+  assert.equal(trusted.headers.get("access-control-allow-origin"),"https://agingsense.vercel.app");
+  assert.equal(trusted.headers.get("access-control-allow-private-network"),"true");
+  const untrusted=await preflight("https://untrusted.example");
+  assert.equal(untrusted.headers.get("access-control-allow-origin"),null);
+  assert.equal(untrusted.headers.get("access-control-allow-private-network"),null);
   await post("/api/masters/area","file","area.csv","rtag,Area\nR,Punagam\n");
   await post("/api/masters/flms","file","flms.csv","F,X\n");
   await post("/api/masters/address","file","master.csv","wbn,radd_0\n1234567890123456,Matched\n");
