@@ -24,14 +24,16 @@ test("local address endpoints preserve Projection and masters while recovering N
   assert.deepEqual(processed.enriched.map(r=>r.waybill_number),["1234567890123456","1234567890123457","0000000000000001"]);
   assert.deepEqual(processed.enriched.map(r=>r.Address),["Matched","N/A","N/A"]);
   assert.equal(processed.enriched[0]["Floor Pendency"],"Processing Pending");
+  assert.equal(processed.sourceName,"projection.csv");
+  const sourceMasters=await (await fetch(base+"/api/masters")).json();assert.equal(sourceMasters.area.rowCount,1);assert.equal(sourceMasters.flms.rowCount,1);assert.equal(sourceMasters.address.rowCount,1);assert.equal(sourceMasters.recovered,null);
   const missing=await fetch(base+"/api/address/missing");assert.equal(missing.status,200);
   assert.equal(await missing.text(),'Waybill\r\n"1234567890123457"\r\n"0000000000000001"\r\n');
   const recovered=await post("/api/address/recover","file","hq.csv","Waybill,Return Address\n1234567890123456,Must not overwrite\n\x271234567890123457,Recovered\n0000000000000001,Leading zero\n");
-  assert.equal(recovered.recovery.recoveredRows,2);assert.equal(recovered.result.stats.addressPending,0);
+  assert.equal(recovered.recovery.recoveredRows,2);assert.equal(recovered.result.stats.addressPending,0);assert.equal(recovered.recoveredMaster.rowCount,2);assert.equal(recovered.recoveredMaster.name,"hq.csv");
   const restored=await (await fetch(base+"/api/result")).json();assert.deepEqual(restored.enriched.map(r=>r.Address),["Matched","Recovered","Leading zero"]);
   assert.deepEqual(restored.enriched.map(({Address,...r})=>r),processed.enriched.map(({Address,...r})=>r));
   const deletion=await fetch(base+"/api/result",{method:"DELETE"});assert.equal(deletion.status,200);
-  const masters=await (await fetch(base+"/api/masters")).json();assert.ok(masters.area&&masters.flms&&masters.address);
+  const masters=await (await fetch(base+"/api/masters")).json();assert.ok(masters.area&&masters.flms&&masters.address);assert.equal(masters.recovered.rowCount,2);assert.equal(masters.recovered.name,"hq.csv");
   const rerun=await post("/api/process","projection","projection.csv","waybill_number,sr,rtag,flms,bag_type,center_aging_bucket\n1234567890123457,Added to bag,R,F,Dispatch,1 days\n");
   assert.equal(rerun.enriched[0].Address,"Recovered");
  }finally{child.kill();await new Promise(r=>{if(child.exitCode!==null||child.signalCode!==null)return r();child.once("exit",r);});fs.rmSync(dir,{recursive:true,force:true});}

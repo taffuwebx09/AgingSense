@@ -75,6 +75,11 @@ function createAddressStore(dataDir){
  fs.mkdirSync(root,{recursive:true});
  const metadata=()=>json(pointer,null);
  const cache=()=>new Map(json(cachePath,[]));
+ function recoveredMetadata(){
+  if(!fs.existsSync(cachePath))return null;
+  const entries=json(cachePath,[]),mtime=fs.statSync(cachePath).mtime.toISOString();let info=null;try{info=json(path.join(root,"recovered-meta.json"),null);}catch{}
+  return {name:info?.cacheMtime===mtime?info.name:null,updatedAt:mtime,rowCount:entries.length};
+ }
  async function importMaster(file,name){
   const id=randomUUID(),stage=path.join(root,id);fs.mkdirSync(stage);
   const buffers=new Map();let published=false;
@@ -142,10 +147,14 @@ function createAddressStore(dataDir){
   for(const row of result.enriched)if(!validAddress(row.Address)){
    const a=map.get(waybillFor(row));if(a){row.Address=a;recoveredRows++;}
   }
-  if(recoveredWaybills)atomicJSON(cachePath,[...saved]);
+  if(recoveredWaybills){
+   atomicJSON(cachePath,[...saved]);
+   // Filename metadata is optional; older installers continue reading the original cache array.
+   try{atomicJSON(path.join(root,"recovered-meta.json"),{name,cacheMtime:fs.statSync(cachePath).mtime.toISOString()});}catch{}
+  }
   summarize(result);
-  return {result,recovery:{...stats,ignored,conflicts,recoveredRows,recoveredWaybills}};
+  return {result,recoveredMaster:recoveredMetadata(),recovery:{...stats,ignored,conflicts,recoveredRows,recoveredWaybills}};
  }
- return {metadata,importMaster,enrich,recover,summarize,lookup};
+ return {metadata,recoveredMetadata,importMaster,enrich,recover,summarize,lookup};
 }
 module.exports={createAddressStore,cleanWaybill,validAddress,waybillFor};

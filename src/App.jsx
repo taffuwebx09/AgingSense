@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useState,useRef} from "react";
 import DownloadTools from "./DownloadTools.jsx";
+import MemorySummary from "./MemorySummary.jsx";
 import {downloadReports,buildPivotView,buildChatReport,floorPendencyFor,cleanWaybill} from "./processor.js";
 
 const CHAT_ORIGIN="chrome-extension://clbcgkgflfeobpkfgekdljcikoocmbpp";
@@ -37,12 +38,12 @@ const steps=[
  {title:"Address lookup",detail:"Match exact WBN against the Address Master and recovered addresses.",tag:"Master lookup"}
 ];
 const tabs=[["Enriched Projection","enriched"]];
-const mappings=[["Added to bag","OPS"],["Re-attempt at RCN","OPS"],["On hold. Finance embargo","CS"],["On hold. Recipient unable to accept delivery","CS"],["Seller/CWH permanently closed","CS"],["Brand box","CS"],["Package missing in audit","Security"],["Short bag","Security"],["Short shipment","Security"],["Under security investigation","Security"],["Barcode/QR mismatch","Security"]];
 function Icon({name}){const paths={download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",grid:"M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z",folder:"M3 6h7l2 2h9v11H3z",chart:"M4 19V5 M4 19h17 M8 16v-4 M13 16V8 M18 16V4",settings:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M19 13a7 7 0 0 0 0-2l2-1-2-4-2 1a7 7 0 0 0-2-1l-.3-2h-5L9 6a7 7 0 0 0-2 1L5 6l-2 4 2 1a7 7 0 0 0 0 2l-2 1 2 4 2-1a7 7 0 0 0 2 1l.7 2h5L15 18a7 7 0 0 0 2-1l2 1 2-4Z"};return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]||paths.grid}/></svg>;}
 function App(){
  const [active,setActive]=useState("Overview");
  const [areaFile,setAreaFile]=useState(null),[flmsFile,setFlmsFile]=useState(null),[projectionFile,setProjectionFile]=useState(null);
  const [addressMaster,setAddressMaster]=useState(null),[addressBusy,setAddressBusy]=useState("");
+ const [recoveredMaster,setRecoveredMaster]=useState(undefined);
  const recoveryInput=useRef(null);
  const [masterNames,setMasterNames]=useState({area:"",flms:""});
  const [processing,setProcessing]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -71,7 +72,7 @@ function App(){
    if(!mastersResponse.ok||!savedResponse.ok)throw new Error("Could not load saved local data. Check the Memory section or restart AgingSense.");
    const [masters,saved]=await Promise.all([mastersResponse.json(),savedResponse.json()]);
    setMasterNames({area:masters.area?.name||"",flms:masters.flms?.name||""});setAreaFile(masters.area||null);setFlmsFile(masters.flms||null);
-   setAddressMaster(masters.address||null);setResult(saved?.enriched?normalizeResult(saved):null);
+   setAddressMaster(masters.address||null);setRecoveredMaster(masters.recovered);setResult(saved?.enriched?normalizeResult(saved):null);
    setError("");
   }catch(e){setBackendConnected(connected);if(connected)setError(e.message);}
   finally{setRestored(true);setCheckingBackend(false);}
@@ -105,7 +106,7 @@ function App(){
    const body=new FormData();body.append("file",file);
    const response=await apiFetch("/api/address/recover",{method:"POST",body}),data=await response.json();
    if(!response.ok)throw new Error(data.error||"Address recovery failed.");
-   setResult(normalizeResult(data.result));
+   setResult(normalizeResult(data.result));if(Object.prototype.hasOwnProperty.call(data,"recoveredMaster"))setRecoveredMaster(data.recoveredMaster);
    setNotice(data.recovery.recoveredRows.toLocaleString()+" shipment addresses recovered. "+data.result.stats.addressPending.toLocaleString()+" N/A remaining."+(data.recovery.conflicts?" "+data.recovery.conflicts+" conflicting Waybills skipped.":""));
   }catch(e){setError(e.message||"Address recovery failed.");}
   finally{setAddressBusy("");if(recoveryInput.current)recoveryInput.current.value="";}
@@ -195,7 +196,7 @@ function App(){
       {fileInput(addressBusy==="master"?"Importing master…":addressMaster?"Update Address Master":"Upload Address Master",null,uploadAddressMaster,"ZIP (one CSV) or CSV · wbn and radd_0",addressMaster?.updatedAt||"address-master",projectionBusy,".zip,.csv")}
       <p className="address-hint">The previous master stays available until the new import succeeds. Recovered HQ addresses remain saved for future reports.</p>
      </section>
-     <div className="panel wide"><h3>SR → Remark rules</h3><p className="muted">The following mappings are applied automatically during processing. Unmatched SR values retain their existing Remark.</p><div className="mapping-grid">{mappings.map(([sr,remark])=><div className="mapping-row" key={sr}><span>{sr}</span><b className={"remark-"+remark.toLowerCase()}>{remark}</b></div>)}</div></div>
+     <MemorySummary connected={backendConnected} area={areaFile} flms={flmsFile} address={addressMaster} recovered={recoveredMaster} result={result} projectionFile={projectionFile} onRefresh={restoreBackend} busy={checkingBackend||processing||deleting||Boolean(addressBusy)||chatBusy}/>
      <div className="note-strip"><span>i</span><p>Master files and reports are saved on this Windows PC under %LOCALAPPDATA%\\AgingSense\\data.</p></div>
     </>}
     {active==="Report Studio"&&<>

@@ -60,3 +60,12 @@
 .download-connection,.download-overview-link{display:flex;gap:14px;align-items:center;justify-content:space-between;background:#f8f6f2;border:1px solid #eee7de;border-radius:12px;padding:13px 15px;margin-top:15px}.download-connection strong,.download-overview-link b{font-size:13px}.download-overview-link small{display:block;color:#777e78;font-size:12px;margin-top:3px}
 .local-pill.disconnected{color:#a16c50}.local-pill.disconnected span{background:#d98f76}
 @media(max-width:720px){.download-tool-grid{grid-template-columns:1fr}.download-connection,.download-overview-link{align-items:flex-start;flex-direction:column}.download-connection button,.download-overview-link button{width:100%}}
+
+/* Local data inventory and live report coverage */
+.memory-summary{margin-top:18px}.memory-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.metric-denominator{font-size:13px;color:#969e97;font-weight:600}.memory-inventory-scroll{overflow:auto;border:1px solid #eee8e0;border-radius:12px}
+.memory-inventory{width:100%;border-collapse:collapse;text-align:left;font-size:12px;min-width:660px}.memory-inventory th{background:#f8f6f2;color:#777e78;font-weight:700;font-size:11px;white-space:nowrap;padding:12px}
+.memory-inventory td{border-top:1px solid #eee9e1;padding:13px 12px;vertical-align:middle;color:#626d65}.memory-inventory td b{color:#414b45}.memory-inventory td small{display:block;font-size:10px;color:#8a928c;margin-top:4px;overflow-wrap:anywhere}.memory-filename{max-width:230px;overflow-wrap:anywhere}.memory-count{min-width:92px;font-variant-numeric:tabular-nums}
+.memory-status{display:inline-block;padding:5px 9px;border-radius:14px;background:#f4eee6;color:#a16c50;font-weight:700;font-size:10px;white-space:nowrap}.memory-status.is-saved{background:#eaf2ec;color:#47856f}
+.memory-coverage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:15px}.memory-coverage>div{border-radius:10px;background:#f8f6f2;padding:12px;display:grid;gap:5px}.memory-coverage b{font-size:12px}.memory-coverage span,.memory-empty{font-size:12px;color:#777e78}.memory-empty{padding:18px;background:#f8f6f2;border-radius:12px;margin-top:14px}
+@media(max-width:850px){.memory-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.memory-coverage{grid-template-columns:1fr}}
