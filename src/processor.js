@@ -21,6 +21,14 @@ function normalizeArea(value){
  return known||raw;
 }
 
+const FLOOR_FIELDS=["floor pendency","floorpendancy","floor pendancy"];
+// Recompute from the original bag type and mapped Area; also supports saved results from older versions.
+export function floorPendencyFor(row){
+ const keys=Object.keys(row||{});
+ const bagKey=Object.prototype.hasOwnProperty.call(row,"bag_type")?"bag_type":findColumn(keys,["bag type","bagtype"]);
+ const areaKey=Object.prototype.hasOwnProperty.call(row,"Area")?"Area":findColumn(keys,["area","area name"]);
+ return String(row[bagKey]??"").trim().toLowerCase()==="surface"?"Processing Pending":String(row[areaKey]??"").trim()||"R-TAG pending";
+}
 const AGE_FIELDS=["center aging bucket","aging bucket","center aging"];
 const AREA_FIELDS=["area","area name"];
 const WAYBILL_FIELDS=["waybill number","waybill","wbn","awb","awb number"];
@@ -30,16 +38,17 @@ function resolvePivotField(records,field){
  const keys=Object.keys(records[0]||{});
  if(keys.includes(field))return field;
  const name=normalizedHeader(field);
- const aliases=[AGE_FIELDS,AREA_FIELDS,WAYBILL_FIELDS].find(list=>list.includes(name));
+ const aliases=[AGE_FIELDS,AREA_FIELDS,FLOOR_FIELDS,WAYBILL_FIELDS].find(list=>list.includes(name));
  return aliases?findColumn(keys,aliases)||field:field;
 }
 export function buildPivotView(records,pivotGroup,pivotColumn,pivotMetric,pivotOperation){
  const groupKey=resolvePivotField(records,pivotGroup),columnKey=resolvePivotField(records,pivotColumn),metricKey=resolvePivotField(records,pivotMetric);
- const normalize=(field,value)=>AGE_FIELDS.includes(normalizedHeader(field))?normalizeAge(value):AREA_FIELDS.includes(normalizedHeader(field))?normalizeArea(value):textKey(value);
+ const normalize=(field,value)=>AGE_FIELDS.includes(normalizedHeader(field))?normalizeAge(value):(AREA_FIELDS.includes(normalizedHeader(field))||FLOOR_FIELDS.includes(normalizedHeader(field)))?normalizeArea(value):textKey(value);
  const agingColumns=AGE_FIELDS.includes(normalizedHeader(columnKey));
  const rows=new Map(),columnSet=new Set();let grandTotal=0;
  for(const row of records){
-  const rowKey=normalize(groupKey,row[groupKey]),colKey=normalize(columnKey,row[columnKey]);
+  const valueFor=field=>FLOOR_FIELDS.includes(normalizedHeader(field))?floorPendencyFor(row):row[field];
+  const rowKey=normalize(groupKey,valueFor(groupKey)),colKey=normalize(columnKey,valueFor(columnKey));
   columnSet.add(colKey);if(!rows.has(rowKey))rows.set(rowKey,{values:new Map(),total:0});
   const bucket=rows.get(rowKey);
   const metricValue=row[metricKey];
@@ -64,7 +73,7 @@ export function buildFloorPendencyPivot(rows){
  const counts=new Map(),totals=new Map(),extraBuckets=new Set();
  let grandTotal=0;
  for(const row of rows){
-  const area=normalizeArea(row[areaKey]),bucket=normalizeAge(row[ageKey]);
+  const area=normalizeArea(floorPendencyFor(row)),bucket=normalizeAge(row[ageKey]);
   if(!AGE_BUCKETS.includes(bucket))extraBuckets.add(bucket);
   if(!counts.has(area))counts.set(area,new Map());
   if(!cleanWaybill(row[waybillKey]))continue;
@@ -76,7 +85,7 @@ export function buildFloorPendencyPivot(rows){
  const buckets=[...AGE_BUCKETS,...[...extraBuckets].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))];
  const areaTotals=new Map([...counts].map(([area,values])=>[area,[...values.values()].reduce((sum,value)=>sum+value,0)]));
  const areas=[...counts.keys()].sort((a,b)=>areaTotals.get(b)-areaTotals.get(a)||a.localeCompare(b,undefined,{numeric:true}));
- const table=[["Area",...buckets,"Grand Total"]];
+ const table=[["Floor Pendency",...buckets,"Grand Total"]];
  for(const area of areas){
   const values=buckets.map(bucket=>counts.get(area).get(bucket)||0);
   table.push([area,...values,values.reduce((sum,value)=>sum+value,0)]);
@@ -120,6 +129,7 @@ export function buildReportWorkbook(result){
   for(const key of Object.keys(copy)){
    if(["waybill number","waybill","wbn","awb","awb number"].includes(normalizedHeader(key)))copy[key]=cleanWaybill(copy[key]);
   }
+  copy["Floor Pendency"]=floorPendencyFor(copy);
   return copy;
  });
  const ws=XLSX.utils.json_to_sheet(exportRows);

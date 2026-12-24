@@ -16,6 +16,7 @@ const ALIASES={
  flms:["flms","flms code","flms id","flms identifier"],
  area:["area","area name"],
  put_app:["put app","putapp","put app name","put app locality"],
+ bag_type:["bag type","bagtype"],
  remark:["remark"]
 };
 function headers(row){
@@ -65,6 +66,8 @@ function processProjection(projection,areaRows,flmsRows){
   const rtagKey=normKey(get(src,sh,"rtag")),flmsKey=normKey(get(src,sh,"flms"));
   row.Area=rtagKey&&!area.conflicts.has(rtagKey)?String(area.map.get(rtagKey)??"").trim()||"R-TAG pending":"R-TAG pending";
   row["Put_App"]=flmsKey&&!flms.conflicts.has(flmsKey)?String(flms.map.get(flmsKey)??"").trim()||"FLMS pending":"FLMS pending";
+  // Surface consignments still await processing; all other bag types follow their mapped Area.
+  row["Floor Pendency"]=String(get(src,sh,"bag_type")??"").trim().toLowerCase()==="surface"?"Processing Pending":row.Area;
   return row;
  });
  const areaMatched=rows.filter(r=>r.Area!=="R-TAG pending").length;

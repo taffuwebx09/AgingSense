@@ -1,0 +1,36 @@
+const assert=require("node:assert/strict");
+const {test}=require("node:test");
+const {processProjection}=require("../server/processor.cjs");
+const types=["Surface"," surface ","Dispatch","Return Dispatch","","Surface","Virtual"];
+const codes=["A","A","B","B","X","X","A"];
+const ages=["0 days","1 days","1 days",">5 days","0 days","0 days","2 days"];
+const expected=["Processing Pending","Processing Pending","Yogichowk","Yogichowk","R-TAG pending","Processing Pending","Punagam"];
+const input=types.map((bag_type,i)=>({waybill_number:String(i+1),sr:"Added to bag",rtag:codes[i],flms:"F",bag_type,center_aging_bucket:ages[i]}));
+const master=[{rtag:"A",Area:"Punagam"},{rtag:"B",Area:"Yogichowk"}],flms=[{flms:"F","PUT APP":"X"}];
+test("Floor Pendency preserves mapped Area and puts Surface in Processing Pending",()=>{
+ const {enriched}=processProjection(input,master,flms);
+ assert.deepEqual(enriched.map(r=>r["Floor Pendency"]),expected);
+ assert.deepEqual(enriched.map(r=>r.Area),["Punagam","Punagam","Yogichowk","Yogichowk","R-TAG pending","R-TAG pending","Punagam"]);
+ assert.equal(input[0]["Floor Pendency"],undefined);
+});
+test("dashboard, XLSX and older saved results group by Floor Pendency",async()=>{
+ const {floorPendencyFor,buildFloorPendencyPivot,buildPivotView,buildReportWorkbook}=await import("../src/processor.js");
+ const result=processProjection(input,master,flms),rows=result.enriched;
+ assert.deepEqual(rows.map(floorPendencyFor),expected);
+ const table=buildFloorPendencyPivot(rows);
+ assert.deepEqual(table[0],["Floor Pendency","0 days","1 days","2 days","3 days","4 days","5 days",">5 days","Grand Total"]);
+ assert.deepEqual(table[1],["Processing Pending",2,1,0,0,0,0,0,3]);
+ assert.equal(table.at(-1).at(-1),7);
+ const view=buildPivotView(rows,"Floor Pendency","center_aging_bucket","waybill_number","count");
+ assert.equal(view.rowKeys[0],"Processing Pending");
+ assert.equal(view.grandTotal,7);
+ const older=rows.map(({["Floor Pendency"]:unused,...row})=>row);
+ assert.deepEqual(buildFloorPendencyPivot(older),table);
+ const wb=buildReportWorkbook({enriched:older});
+ assert.equal(wb.Sheets["Pivot Table"].A1.v,"Floor Pendency");
+ assert.equal(wb.Sheets["Pivot Table"].A2.v,"Processing Pending");
+ assert.equal(wb.Sheets["Pivot Table"].I2.v,3);
+ const XLSX=(await import("xlsx-js-style")).default;
+ const exported=XLSX.utils.sheet_to_json(wb.Sheets["Enriched Projection"]);
+ assert.deepEqual(exported.map(r=>r["Floor Pendency"]),expected);
+});
