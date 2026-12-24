@@ -22,12 +22,15 @@ function normalizeArea(value){
 }
 
 const FLOOR_FIELDS=["floor pendency","floorpendancy","floor pendancy"];
-// Recompute from the original bag type and mapped Area; also supports saved results from older versions.
+// Recompute from the original bag type, SR and mapped Area; also supports older saved results.
 export function floorPendencyFor(row){
  const keys=Object.keys(row||{});
  const bagKey=Object.prototype.hasOwnProperty.call(row,"bag_type")?"bag_type":findColumn(keys,["bag type","bagtype"]);
  const areaKey=Object.prototype.hasOwnProperty.call(row,"Area")?"Area":findColumn(keys,["area","area name"]);
- return String(row[bagKey]??"").trim().toLowerCase()==="surface"?"Processing Pending":String(row[areaKey]??"").trim()||"R-TAG pending";
+ const srKey=Object.prototype.hasOwnProperty.call(row,"sr")?"sr":findColumn(keys,["sr","sr name","sr description","shipment reason","reason"]);
+ const sr=String(row[srKey]??"").replace(/^\uFEFF/,"").toLowerCase().replace(/[._\-\u2010-\u2015\u2212]+/g," ").replace(/\s+/g," ").trim();
+ const processingPending=String(row[bagKey]??"").trim().toLowerCase()==="surface"||sr==="weight captured";
+ return processingPending?"Processing Pending":String(row[areaKey]??"").trim()||"R-TAG pending";
 }
 const AGE_FIELDS=["center aging bucket","aging bucket","center aging"];
 const AREA_FIELDS=["area","area name"];

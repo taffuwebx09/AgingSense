@@ -66,8 +66,9 @@ function processProjection(projection,areaRows,flmsRows){
   const rtagKey=normKey(get(src,sh,"rtag")),flmsKey=normKey(get(src,sh,"flms"));
   row.Area=rtagKey&&!area.conflicts.has(rtagKey)?String(area.map.get(rtagKey)??"").trim()||"R-TAG pending":"R-TAG pending";
   row["Put_App"]=flmsKey&&!flms.conflicts.has(flmsKey)?String(flms.map.get(flmsKey)??"").trim()||"FLMS pending":"FLMS pending";
-  // Surface consignments still await processing; all other bag types follow their mapped Area.
-  row["Floor Pendency"]=String(get(src,sh,"bag_type")??"").trim().toLowerCase()==="surface"?"Processing Pending":row.Area;
+  // Surface consignments and exact Weight captured SR await processing, regardless of mapped Area.
+  const processingPending=String(get(src,sh,"bag_type")??"").trim().toLowerCase()==="surface"||normSR(sr)==="weight captured";
+  row["Floor Pendency"]=processingPending?"Processing Pending":row.Area;
   return row;
  });
  const areaMatched=rows.filter(r=>r.Area!=="R-TAG pending").length;
