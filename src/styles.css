@@ -47,3 +47,16 @@
 .address-actions .primary-btn{width:100%;margin:0}.address-hint{font-size:12px;line-height:1.6;color:#777e78;margin:12px 0 0}
 .address-master-details{display:flex;flex-direction:column;gap:5px;margin:14px 0;overflow-wrap:anywhere}.address-master-details small{font-size:12px;color:#777e78}
 @media(max-width:650px){.address-stats{grid-template-columns:1fr}.address-actions{grid-template-columns:1fr}}
+
+/* First-run setup and downloadable tools */
+.download-tools{margin-top:20px}.download-tools-head{align-items:flex-start}.release-link{text-decoration:none;white-space:nowrap}
+.download-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.download-tool-card{border:1px solid #ece5dc;border-radius:14px;padding:18px;background:#fcfaf6;display:flex;flex-direction:column;gap:9px}
+.download-tool-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.download-tool-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;color:#98583f;background:#f9e6dc}.download-tool-icon.extension{color:#477965;background:#e1efe7}
+.connection-mark{font-size:11px;color:#a16c50;font-weight:700}.connection-mark.connected{color:#477965}
+.download-tool-card h4{font:800 16px Manrope;margin:4px 0 0;color:#343b38}.download-tool-card p,.download-connection p{font-size:12px;line-height:1.55;color:#777e78;margin:0}
+.download-tool-card .download-tool-button{text-decoration:none;margin:6px 0 2px;width:100%;min-height:44px}
+.download-tool-card ol{margin:3px 0 0;padding-left:18px;font-size:12px;color:#666e68;line-height:1.65}.download-tool-card li+li{margin-top:5px}.download-tool-card code{font-size:11px;overflow-wrap:anywhere}
+.download-connection,.download-overview-link{display:flex;gap:14px;align-items:center;justify-content:space-between;background:#f8f6f2;border:1px solid #eee7de;border-radius:12px;padding:13px 15px;margin-top:15px}.download-connection strong,.download-overview-link b{font-size:13px}.download-overview-link small{display:block;color:#777e78;font-size:12px;margin-top:3px}
+.local-pill.disconnected{color:#a16c50}.local-pill.disconnected span{background:#d98f76}
+@media(max-width:720px){.download-tool-grid{grid-template-columns:1fr}.download-connection,.download-overview-link{align-items:flex-start;flex-direction:column}.download-connection button,.download-overview-link button{width:100%}}
