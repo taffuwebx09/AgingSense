@@ -34,12 +34,25 @@ export function base64Blob(base64,mime){
  const chunks=[];for(let i=0;i<base64.length;i+=32768){const data=atob(base64.slice(i,i+32768));chunks.push(Uint8Array.from(data,c=>c.charCodeAt(0)));}
  return new Blob(chunks,{type:mime});
 }
-export async function uploadAttachment(token,space,filename,blob){
+export async function uploadAttachment(token,space,filename,blob,onProgress){
  if(!validSpace(space))throw new Error("Choose a valid Google Chat group.");
- if(blob.size>200*1024*1024)throw new Error("Google Chat attachment exceeds 200 MB.");
+ if(blob.size>200_000_000)throw new Error("Google Chat attachment exceeds 200 MB.");
  const boundary="agingsense_"+crypto.randomUUID();
  const body=new Blob(["--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n",JSON.stringify({filename}),"\r\n--"+boundary+"\r\nContent-Type: "+blob.type+"\r\n\r\n",blob,"\r\n--"+boundary+"--\r\n"]);
- const result=await chatRequest(token,ROOT+"/upload/v1/"+space+"/attachments:upload?uploadType=multipart",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body});
+ const url=ROOT+"/upload/v1/"+space+"/attachments:upload?uploadType=multipart";
+ const result=onProgress&&typeof XMLHttpRequest!=="undefined"?await new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();xhr.open("POST",url);xhr.timeout=600000;
+  xhr.setRequestHeader("Authorization","Bearer "+token);
+  xhr.setRequestHeader("Content-Type","multipart/related; boundary="+boundary);
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.min(100,Math.floor(e.loaded*100/e.total)));};
+  xhr.onload=()=>{let data={};try{data=JSON.parse(xhr.responseText);}catch{}
+   if(xhr.status>=200&&xhr.status<300)resolve(data);else reject(Object.assign(new Error("("+xhr.status+") "+(data.error?.message||xhr.statusText||"Upload failed")),{httpStatus:xhr.status}));
+  };
+  xhr.onerror=()=>reject(new Error("Network error during upload. Retry this report."));
+  xhr.ontimeout=()=>reject(new Error("Upload timed out. Retry this report."));
+  xhr.onabort=()=>reject(new Error("Upload cancelled. Retry this report."));
+  xhr.send(body);
+ }):await chatRequest(token,url,{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body});
  if(!result.attachmentDataRef?.resourceName&&!result.attachmentDataRef?.attachmentUploadToken)throw new Error("Google Chat did not confirm the file upload.");
  return {attachmentDataRef:result.attachmentDataRef};
 }
@@ -55,7 +68,15 @@ export async function sendReport({token,space,title,files,job,save,onProgress}){
  for(const key of ["image","excel"]){
   if(!job[key].attachment){
    onProgress("Uploading "+key+"…");
-   const f=files[key];job[key].attachment=await uploadAttachment(token,space,f.name,f.blob);await save(job);
+   let f=files[key];
+   const upload=()=>uploadAttachment(token,space,f.name,f.blob,percent=>onProgress("Uploading "+key+": "+percent+"%"));
+   try{job[key].attachment=await upload();}
+   catch(e){
+    // If Chat explicitly refuses ZIP, preserve the workflow by trying the original XLSX (within the size limit).
+    if(!f.fallback||![400,413,415].includes(e.httpStatus))throw e;
+    f=f.fallback;onProgress("ZIP rejected by Google Chat. Uploading original Excel…");job[key].attachment=await upload();
+   }
+   job[key].filename=f.name;await save(job);
   }
  }
  for(const key of ["image","excel"]){

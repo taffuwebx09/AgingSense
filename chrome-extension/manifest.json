@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AgingSense Chat Sender",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Send the AgingSense pivot image and Excel report to a selected Google Chat space.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuUleOjbAw9cNTzbu0A1ktWSNXHkL0PyAMZxGt/9W5OXi6kW4JcPFSoEGh/4uwxp1EnfBk4w5/Hx+L79FZt93n1aJ6f59bnmB8id4m3Xpd9woOY32HrTnKJhrSvOLdstw+kEkn2aU+KWJdDnuWk2Wz/3hR1sHmesKFOVBLxXdyvVxBecpSQYMEDmCHeQMvUERg3kfoVTv1vkJxYes6+KIzJnjcFuHeFnNWHpPxccQ4Jiw69/medtvmPNXbr/GFmSaZgO1YWHzSd2/3gXor/zhEpJ6/TsqmH9g1H4h15UpzTp/P2pYSSkoJa0sOAl92VV33/LWLZzcOLbAC3YCUdGjXQIDAQAB",
   "permissions": [

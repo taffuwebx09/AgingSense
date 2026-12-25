@@ -1,6 +1,7 @@
-import {googleToken,listSpaces,base64Blob,sendReport,validSpace} from "./chat-api.js";
+import {googleToken,listSpaces,sendReport,validSpace} from "./chat-api.js";
+import {prepareFromTab,selectAttachment,attachmentSize,reportJobKey,CHAT_MAX} from "./report-transfer.js";
 const $=id=>document.getElementById(id);
-let report=null,groups=[],busy=false,connected=false;
+let attachment=null,previewUrl=null,report=null,groups=[],busy=false,connected=false;
 const sourceId=Number(new URL(location.href).searchParams.get("source"));
 const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 $("date").value=localDate();
@@ -10,13 +11,16 @@ function status(message,error=false){$("status").textContent=message;$("status")
 function controls(){
  $("connect").disabled=busy;$("group").disabled=busy||!connected;$("source").disabled=busy;$("date").disabled=busy;
  $("refresh").disabled=busy;$("prepare").disabled=busy||!$("source").value;
- $("send").disabled=busy||!connected||!report||!validSpace($("group").value)||!$("date").value;
+ $("send").disabled=busy||!connected||!report||!attachment||!validSpace($("group").value)||!$("date").value;
 }
-function clearReport(){report=null;$("preview").hidden=true;$("empty").hidden=false;$("pivot").removeAttribute("src");$("rows").textContent="";$("receipt").textContent="";controls();}
-function refreshPreview(){
+function clearReport(){report=null;attachment=null;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;$("preview").hidden=true;$("empty").hidden=false;$("pivot").removeAttribute("src");$("rows").textContent="";$("receipt").textContent="";controls();}
+async function refreshPreview(){
  if(!report)return;
- $("title").textContent=title();$("filename").textContent=title()+".xlsx";$("size").textContent=(report.excelBase64.length*0.75/1024/1024).toFixed(2)+" MB · 2 worksheets";
- $("pivot").src="data:image/png;base64,"+report.imageBase64;$("rows").textContent=report.rowCount.toLocaleString()+" records";$("preview").hidden=false;$("empty").hidden=true;
+ attachment=null;status("Checking attachment size…");
+ attachment=await selectAttachment(report.excel,title());
+ $("title").textContent=title();$("filename").textContent=attachment.name;$("size").textContent=attachmentSize(attachment,report.excel);
+ if(previewUrl)URL.revokeObjectURL(previewUrl);
+ previewUrl=URL.createObjectURL(report.image);$("pivot").src=previewUrl;$("rows").textContent=report.rowCount.toLocaleString()+" records";$("preview").hidden=false;$("empty").hidden=true;
 }
 async function tabs(){
  const found=await chrome.tabs.query({url:["https://agingsense.vercel.app/*","http://127.0.0.1:4317/*"]});
@@ -38,24 +42,20 @@ $("connect").onclick=()=>busyRun(()=>loadGroups(true));
 $("refresh").onclick=()=>busyRun(tabs);
 $("source").onchange=clearReport;
 $("group").onchange=async()=>{await chrome.storage.local.set({selectedGroup:$("group").value});$("receipt").textContent="";controls();};
-$("date").onchange=()=>{try{refreshPreview();$("receipt").textContent="";controls();}catch(e){status(e.message,true);}};
+$("date").onchange=()=>busyRun(async()=>{if(report){await refreshPreview();$("receipt").textContent="";status("Preview ready.");}});
 $("prepare").onclick=()=>busyRun(async()=>{
  clearReport();status("Preparing current report…");
- let response;try{response=await chrome.tabs.sendMessage(Number($("source").value),{type:"AGINGSENSE_PREPARE_REPORT"});}catch{throw new Error("Cannot reach AgingSense. Refresh the selected AgingSense tab after installing this extension.");}
- if(response?.error)throw new Error(response.error);
- const r=response?.report;if(!r||!r.imageBase64||!r.excelBase64||!Number.isInteger(r.rowCount)||r.rowCount<1)throw new Error("No processed report available. Process a Projection first.");
- report=r;refreshPreview();status("Preview ready. Verify report date, image and group before sending.");
+ const tabId=Number($("source").value);
+ report=await prepareFromTab(msg=>chrome.tabs.sendMessage(tabId,msg),percent=>status("Transferring report: "+percent+"%"));
+ if(report.image.size>CHAT_MAX)throw new Error("Pivot image exceeds Google Chat attachment limit.");
+ await refreshPreview();status("Preview ready. Verify report date, image and group before sending.");
 });
-async function jobKey(space,name,excel){
- const hash=await crypto.subtle.digest("SHA-256",await excel.arrayBuffer());
- return "report:"+space+":"+name+":"+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
-}
 $("send").onclick=()=>{
- const selected=groups.find(g=>g.name===$("group").value);if(!report||!selected||busy)return;
+ const selected=groups.find(g=>g.name===$("group").value);if(!report||!attachment||!selected||busy)return;
  const name=title();if(!confirm("Send both the pivot image and full Excel report to "+selected.label+" ("+selected.name+")?"))return;
  busyRun(async()=>{
-  const excel=base64Blob(report.excelBase64,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),image=base64Blob(report.imageBase64,"image/png");
-  const key=await jobKey(selected.name,name,excel);
+  const {excel,image}=report;
+  const key=await reportJobKey(selected.name,name,excel);
   await navigator.locks.request(key,async()=>{
    let job=(await chrome.storage.local.get(key))[key];
    if(job?.image?.message&&job?.excel?.message){status("This report was already sent to the selected group; no duplicate posted.");$("receipt").textContent=job.image.message+"\n"+job.excel.message;return;}
@@ -65,8 +65,8 @@ $("send").onclick=()=>{
    job=job||{image:{requestId:crypto.randomUUID()},excel:{requestId:crypto.randomUUID()},createdAt:new Date().toISOString()};
    const save=async value=>chrome.storage.local.set({[key]:value});await save(job);
    try{
-    await sendReport({token,space:selected.name,title:name,files:{image:{name:name+".png",blob:image},excel:{name:name+".xlsx",blob:excel}},job,save,onProgress:status});
-    status("Report sent successfully: image + Excel to "+selected.label+".");
+    await sendReport({token,space:selected.name,title:name,files:{image:{name:name+".png",blob:image},excel:{name:attachment.name,blob:attachment.blob,...(attachment.zipped&&excel.size<=CHAT_MAX?{fallback:{name:name+".xlsx",blob:excel}}:{})}},job,save,onProgress:status});
+    status("Report sent successfully: image + report to "+selected.label+". "+(job.excel.filename||""));
    }catch(e){throw new Error((job.image.message?"Image posted; Excel not confirmed. Retry the same report to resume without reposting the image. ":"")+e.message);}
    finally{$("receipt").textContent=[job.image.message,job.excel.message].filter(Boolean).join("\n");}
   });

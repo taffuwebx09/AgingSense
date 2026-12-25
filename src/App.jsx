@@ -134,7 +134,7 @@ function App(){
   finally{setDeleting(false);}
  };
  useEffect(()=>{
-  const onMessage=event=>{
+  const onMessage=async event=>{
    const embedded=event.origin===CHAT_ORIGIN&&event.source===chatFrame.current?.contentWindow;
    if(!embedded&&(event.source!==window||event.origin!==window.location.origin))return;
    const data=event.data;
@@ -147,7 +147,7 @@ function App(){
    if(data.type!=="AGINGSENSE_EXPORT_REQUEST"||typeof data.id!=="string")return;
    const reply=payload=>(embedded?event.source:window).postMessage({source:"agingsense-web",type:"AGINGSENSE_EXPORT_RESPONSE",id:data.id,...payload},embedded?CHAT_ORIGIN:window.location.origin);
    if(!restored||processing||deleting||addressBusy){reply({error:"Wait for report processing or deletion to finish."});return;}
-   try{reply({report:buildChatReport(result)});}catch(e){reply({error:e.message||"Report preparation failed."});}
+   try{reply({report:await buildChatReport(result,{binary:data.transfer==="binary-v1"})});}catch(e){reply({error:e.message||"Report preparation failed."});}
   };
   window.addEventListener("message",onMessage);
   window.postMessage({source:"agingsense-web",type:"AGINGSENSE_PING"},window.location.origin);

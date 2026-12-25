@@ -151,7 +151,7 @@ export function downloadReports(result){
  XLSX.writeFile(buildReportWorkbook(result),"AgingSense_Enriched_Projection.xlsx");
 }
 
-export function buildChatReport(result){
+export async function buildChatReport(result,{binary=false}={}){
  const records=result?.enriched||[];
  if(!records.length)throw new Error("Process a Projection before preparing a Google Chat report.");
  const table=buildFloorPendencyPivot(records);
@@ -177,8 +177,13 @@ export function buildChatReport(result){
    ctx.strokeRect(x+0.4,y+0.4,w,rowHeight);ctx.fillStyle="#000";ctx.fillText(String(table[r][c]??""),x+w/2,y+rowHeight/2);x+=w;
   }
  }
+ if(binary){
+  const image=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not create the report image.")),"image/png"));
+  const excelBytes=XLSX.write(buildReportWorkbook(result),{bookType:"xlsx",type:"array",compression:true});
+  return {format:"binary-v1",image,excel:new Blob([excelBytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),rowCount:records.length};
+ }
  const imageBase64=canvas.toDataURL("image/png").split(",")[1];
  const excelBase64=XLSX.write(buildReportWorkbook(result),{bookType:"xlsx",type:"base64",compression:true});
- if(!imageBase64||imageBase64.length+excelBase64.length>45*1024*1024)throw new Error("Report is too large for the Chrome extension transfer. Please share the Excel file manually.");
+ if(!imageBase64||imageBase64.length+excelBase64.length>45*1024*1024)throw new Error("Report is too large for this older Chrome extension. Update AgingSense Chat Sender and refresh this page to send large reports.");
  return {imageBase64,excelBase64,rowCount:records.length};
 }
