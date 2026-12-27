@@ -56,14 +56,14 @@ export async function uploadAttachment(token,space,filename,blob,onProgress){
  if(!result.attachmentDataRef?.resourceName&&!result.attachmentDataRef?.attachmentUploadToken)throw new Error("Google Chat did not confirm the file upload.");
  return {attachmentDataRef:result.attachmentDataRef};
 }
-export async function createAttachmentMessage(token,space,attachment,text,requestId){
+export async function createAttachmentMessage(token,space,attachment,text,requestId,markupSyntax){
  if(!validSpace(space))throw new Error("Invalid group.");
  const url=new URL(ROOT+"/v1/"+space+"/messages");url.searchParams.set("requestId",requestId);
- const result=await chatRequest(token,url,{method:"POST",headers:{"Content-Type":"application/json; charset=UTF-8"},body:JSON.stringify({...(text?{text}:{}),attachment:[attachment]})});
+ const result=await chatRequest(token,url,{method:"POST",headers:{"Content-Type":"application/json; charset=UTF-8"},body:JSON.stringify({...(text?{text,...(markupSyntax?{markupSyntax}:{})}:{}),attachment:[attachment]})});
  if(!result.name)throw new Error("Google Chat did not confirm that the message was posted. Retry through this same report.");
  return result.name;
 }
-export async function sendReport({token,space,title,files,job,save,onProgress}){
+export async function sendReport({token,space,title,messageText,files,job,save,onProgress}){
  // Upload both first. Persist attachment references and stable per-message request IDs for safe retry.
  for(const key of ["image","excel"]){
   if(!job[key].attachment){
@@ -82,7 +82,7 @@ export async function sendReport({token,space,title,files,job,save,onProgress}){
  for(const key of ["image","excel"]){
   if(!job[key].message){
    onProgress("Posting "+key+" to Google Chat…");
-   job[key].message=await createAttachmentMessage(token,space,job[key].attachment,key==="image"?"*"+title+"*":"",job[key].requestId);await save(job);
+   job[key].message=await createAttachmentMessage(token,space,job[key].attachment,key==="image"?(messageText??"*"+title+"*"):"",job[key].requestId,key==="image"&&messageText!==undefined?"MARKUP_SYNTAX_MARKDOWN":undefined);await save(job);
   }
  }
  return job;

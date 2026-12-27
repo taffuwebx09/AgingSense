@@ -1,5 +1,6 @@
 import {googleToken,listSpaces,sendReport,validSpace} from "./chat-api.js";
 import {normalizeReport,selectAttachment,attachmentSize,reportJobKey,CHAT_MAX} from "./report-transfer.js";
+import {createTitleEditor,fileTitle,chatTitle,addImageHeading} from "./report-title.js";
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search),origin=query.get("origin"),mode=query.get("mode");
 const allowed=["https://agingsense.vercel.app","http://127.0.0.1:4317"];
@@ -10,17 +11,21 @@ let report=null,groups=[],selected=null,busy=false,connected=false,finished=fals
 function status(message,error=false){$("status").hidden=false;$("status").textContent=message;$("status").classList.toggle("error",error);}
 function controls(){
  $("connect").disabled=busy;$("group").disabled=busy||!connected;
- $("date").disabled=busy||finished;$("verify").disabled=busy||finished;
- $("send").disabled=busy||finished||!connected||!selected||!report||!attachment||!$("verify").checked||!$("date").value;
+ editor.setDisabled(busy||finished);$("date").disabled=busy||finished;$("verify").disabled=busy||finished;
+ $("send").disabled=busy||finished||!connected||!selected||!report||!attachment||!$("verify").checked||!editor.valid();
 }
 function localDate(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
 $("date").value=localDate();
-function title(){const date=$("date").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error("Choose a valid report date.");const [y,m,d]=date.split("-");return "Morning Pendency Report ("+d+"-"+m+"-"+y.slice(-2)+")";}
+const editor=createTitleEditor($,()=>{$("verify").checked=false;refreshTitle();controls();});
+const title=()=>editor.title();
+function refreshTitle(){
+ const name=editor.refresh();if(attachment&&name)$("filename").textContent=fileTitle(name)+(attachment.zipped?".zip":".xlsx");
+}
 async function refreshPreview(){
  if(!report)return;
  attachment=null;status("Checking attachment size…");
- attachment=await selectAttachment(report.excel,title());
- $("title").textContent=title();$("filename").textContent=attachment.name;
+ attachment=await selectAttachment(report.excel,fileTitle(title()));
+ refreshTitle();
  $("size").textContent=attachmentSize(attachment,report.excel);
  $("preview").querySelector(".file-icon").textContent=attachment.zipped?"ZIP":"XLSX";
  if(previewUrl)URL.revokeObjectURL(previewUrl);
@@ -66,16 +71,16 @@ window.addEventListener("message",event=>{
  const data=event.data;if(data?.source!=="agingsense-web"||data.type!=="AGINGSENSE_EXPORT_RESPONSE"||data.id!==pending.id)return;
  const p=pending;pending=null;clearTimeout(p.timer);data.error?p.reject(new Error(data.error)):p.resolve(data.report);
 });
-$("date").onchange=()=>{$("verify").checked=false;run(async()=>{if(report){await refreshPreview();status("Ready to send. Verify the report before sharing.");}});};
+$("date").onchange=()=>{$("verify").checked=false;refreshTitle();controls();};
 $("verify").onchange=controls;
 $("send").onclick=event=>{
- if(!event.isTrusted||mode!=="report"||busy||finished||!connected||!report||!attachment||!selected||!$("verify").checked)return;
- const group=selected,name=title();
+ if(!event.isTrusted||mode!=="report"||busy||finished||!connected||!report||!attachment||!selected||!$("verify").checked||!editor.valid())return;
+ const group=selected,name=title(),style=editor.style(),safeName=fileTitle(name);
  run(async()=>{
   status("Checking destination and attachments…");
   const saved=(await chrome.storage.local.get("selectedGroup")).selectedGroup;
   if(saved!==group.name)throw new Error("The saved group changed. Close and reopen this report preview.");
-  const {excel,image}=report;
+  const {excel}=report;
   const key=await reportJobKey(group.name,name,excel);
   await navigator.locks.request(key,async()=>{
    let job=(await chrome.storage.local.get(key))[key];
@@ -85,7 +90,10 @@ $("send").onclick=event=>{
    job=job||{image:{requestId:crypto.randomUUID()},excel:{requestId:crypto.randomUUID()},createdAt:new Date().toISOString()};
    const save=async value=>chrome.storage.local.set({[key]:value});await save(job);
    try{
-    await sendReport({token,space:group.name,title:name,files:{image:{name:name+".png",blob:image},excel:{name:attachment.name,blob:attachment.blob,...(attachment.zipped&&excel.size<=CHAT_MAX?{fallback:{name:name+".xlsx",blob:excel}}:{})}},job,save,onProgress:status});
+    const expectedName=safeName+(attachment.zipped?".zip":".xlsx");
+    const finalAttachment=attachment.zipped&&attachment.name!==expectedName?await selectAttachment(excel,safeName):{...attachment,name:expectedName};
+    const image=job.image.attachment?report.image:await addImageHeading(report.image,name,style);
+    await sendReport({token,space:group.name,title:name,messageText:chatTitle(name,style),files:{image:{name:safeName+".png",blob:image},excel:{name:finalAttachment.name,blob:finalAttachment.blob,...(finalAttachment.zipped&&excel.size<=CHAT_MAX?{fallback:{name:safeName+".xlsx",blob:excel}}:{})}},job,save,onProgress:status});
     finished=true;status("✓ Image and report successfully sent to "+group.label+". "+(job.excel.filename||""));post("AGINGSENSE_SENT",{message:"Image + report sent to "+group.label+"."});
    }catch(e){throw new Error((job.image.message?"Image posted; Excel not confirmed. Retry the same report to resume without duplicate image. ":"")+e.message);}
    finally{$("receipt").textContent=[job.image.message,job.excel.message].filter(Boolean).join("\n");$("receipt").hidden=!$("receipt").textContent;}

@@ -92,3 +92,40 @@ test("ZIP rejection falls back to original XLSX before posting, and reports uplo
   assert.equal(uploads.length,2);assert.match(uploads[1],/report.xlsx/);assert.equal(job.excel.filename,"report.xlsx");assert.ok(progress.some(s=>s.includes("100%")));
  }finally{global.XMLHttpRequest=oldXHR;global.fetch=oldFetch;}
 });
+test("report title editor supports custom names, dates, safe filenames and text styling",async()=>{
+ const {reportTitle,fileTitle,chatTitle,validColor}=await import("../chrome-extension/report-title.js");
+ assert.equal(reportTitle("Morning Pendency Report","2026-12-27"),"Morning Pendency Report (27-12-26)");
+ assert.equal(reportTitle("Hourly Pendency Report - 4 PM","2026-12-27"),"Hourly Pendency Report - 4 PM (27-12-26)");
+ assert.equal(reportTitle("EOD Pendency Report","",false),"EOD Pendency Report");
+ assert.equal(fileTitle("Hourly 16:00 / Surat"),"Hourly 16-00 - Surat");
+ assert.equal(fileTitle("CON"),"Report - CON");
+ assert.equal(chatTitle("EOD Report",{bold:true,italic:true}),"***EOD Report***");
+ assert.equal(chatTitle("EOD",{underline:true,strike:true}),"~~<u>EOD</u>~~");
+ assert.equal(chatTitle("<users/all>",{}),"\\<users/all\\>");
+ assert.equal(validColor("red"),"#1e293b");assert.throws(()=>reportTitle(" ","2026-12-27"),/report name/);
+});
+test("heading image is opt-in and retains the pivot image pixels below it",async()=>{
+ const {addImageHeading}=await import("../chrome-extension/report-title.js");
+ const original=new Blob(["original"],{type:"image/png"});
+ assert.equal(await addImageHeading(original,"EOD",{}),original);
+ const oldDocument=global.document,oldBitmap=global.createImageBitmap;
+ let drew=null,closed=false,canvas;
+ const bitmap={width:600,height:300,close(){closed=true;}};
+ global.createImageBitmap=async()=>bitmap;
+ const ctx={measureText:t=>({width:t.length*10}),fillRect(){},fillText(){},drawImage(...args){drew=args;},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
+ global.document={createElement:()=>canvas={getContext:()=>ctx,toBlob:fn=>fn(new Blob(["styled"],{type:"image/png"}))}};
+ try{
+  const result=await addImageHeading(original,"EOD Report",{imageHeading:true,color:"#ff0000",bold:true});
+  assert.equal(await result.text(),"styled");assert.deepEqual(drew,[bitmap,0,canvas.height-300]);assert.equal(canvas.width,600);assert.ok(canvas.height>300);assert.ok(closed);
+ }finally{global.document=oldDocument;global.createImageBitmap=oldBitmap;}
+});
+test("custom formatted message uses explicit Markdown mode with the original attachment retry IDs",async()=>{
+ const {sendReport}=await import("../chrome-extension/chat-api.js");
+ const oldFetch=global.fetch,calls=[];
+ global.fetch=async(url,options)=>{calls.push({url:String(url),body:JSON.parse(options.body)});return new Response(JSON.stringify({name:"spaces/test/messages/ok"}),{status:200});};
+ try{
+ const job={image:{requestId:"image-id",attachment:{attachmentDataRef:{resourceName:"image"}}},excel:{requestId:"excel-id",attachment:{attachmentDataRef:{resourceName:"excel"}}}};
+ await sendReport({token:"test",space:"spaces/test",title:"EOD",messageText:"**EOD**",files:{},job,save:async()=>{},onProgress:()=>{}});
+ assert.equal(calls.length,2);assert.equal(calls[0].body.text,"**EOD**");assert.equal(calls[0].body.markupSyntax,"MARKUP_SYNTAX_MARKDOWN");assert.match(calls[0].url,/requestId=image-id/);assert.equal(calls[1].body.text,undefined);
+ }finally{global.fetch=oldFetch;}
+});

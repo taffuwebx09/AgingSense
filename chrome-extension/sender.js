@@ -1,24 +1,28 @@
 import {googleToken,listSpaces,sendReport,validSpace} from "./chat-api.js";
 import {prepareFromTab,selectAttachment,attachmentSize,reportJobKey,CHAT_MAX} from "./report-transfer.js";
+import {createTitleEditor,fileTitle,chatTitle,addImageHeading} from "./report-title.js";
 const $=id=>document.getElementById(id);
 let attachment=null,previewUrl=null,report=null,groups=[],busy=false,connected=false;
 const sourceId=Number(new URL(location.href).searchParams.get("source"));
 const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 $("date").value=localDate();
-function dateTag(){const date=$("date").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error("Choose the report date.");const [y,m,d]=date.split("-");return d+"-"+m+"-"+y.slice(-2);}
-const title=()=>"Morning Pendency Report ("+dateTag()+")";
+const editor=createTitleEditor($,()=>{refreshTitle();$("receipt").textContent="";controls();});
+const title=()=>editor.title();
+function refreshTitle(){
+ const name=editor.refresh();if(attachment&&name)$("filename").textContent=fileTitle(name)+(attachment.zipped?".zip":".xlsx");
+}
 function status(message,error=false){$("status").textContent=message;$("status").classList.toggle("error",error);}
 function controls(){
- $("connect").disabled=busy;$("group").disabled=busy||!connected;$("source").disabled=busy;$("date").disabled=busy;
+ $("connect").disabled=busy;$("group").disabled=busy||!connected;$("source").disabled=busy;$("date").disabled=busy;editor.setDisabled(busy);
  $("refresh").disabled=busy;$("prepare").disabled=busy||!$("source").value;
- $("send").disabled=busy||!connected||!report||!attachment||!validSpace($("group").value)||!$("date").value;
+ $("send").disabled=busy||!connected||!report||!attachment||!validSpace($("group").value)||!editor.valid();
 }
 function clearReport(){report=null;attachment=null;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;$("preview").hidden=true;$("empty").hidden=false;$("pivot").removeAttribute("src");$("rows").textContent="";$("receipt").textContent="";controls();}
 async function refreshPreview(){
  if(!report)return;
  attachment=null;status("Checking attachment size…");
- attachment=await selectAttachment(report.excel,title());
- $("title").textContent=title();$("filename").textContent=attachment.name;$("size").textContent=attachmentSize(attachment,report.excel);
+ attachment=await selectAttachment(report.excel,fileTitle(title()));
+ refreshTitle();$("size").textContent=attachmentSize(attachment,report.excel);
  if(previewUrl)URL.revokeObjectURL(previewUrl);
  previewUrl=URL.createObjectURL(report.image);$("pivot").src=previewUrl;$("rows").textContent=report.rowCount.toLocaleString()+" records";$("preview").hidden=false;$("empty").hidden=true;
 }
@@ -42,7 +46,7 @@ $("connect").onclick=()=>busyRun(()=>loadGroups(true));
 $("refresh").onclick=()=>busyRun(tabs);
 $("source").onchange=clearReport;
 $("group").onchange=async()=>{await chrome.storage.local.set({selectedGroup:$("group").value});$("receipt").textContent="";controls();};
-$("date").onchange=()=>busyRun(async()=>{if(report){await refreshPreview();$("receipt").textContent="";status("Preview ready.");}});
+$("date").onchange=()=>{refreshTitle();$("receipt").textContent="";controls();};
 $("prepare").onclick=()=>busyRun(async()=>{
  clearReport();status("Preparing current report…");
  const tabId=Number($("source").value);
@@ -51,10 +55,10 @@ $("prepare").onclick=()=>busyRun(async()=>{
  await refreshPreview();status("Preview ready. Verify report date, image and group before sending.");
 });
 $("send").onclick=()=>{
- const selected=groups.find(g=>g.name===$("group").value);if(!report||!attachment||!selected||busy)return;
- const name=title();if(!confirm("Send both the pivot image and full Excel report to "+selected.label+" ("+selected.name+")?"))return;
+ const selected=groups.find(g=>g.name===$("group").value);if(!report||!attachment||!selected||busy||!editor.valid())return;
+ const name=title(),style=editor.style(),safeName=fileTitle(name);if(!confirm("Send both the pivot image and full Excel report to "+selected.label+" ("+selected.name+")?"))return;
  busyRun(async()=>{
-  const {excel,image}=report;
+  const {excel}=report;
   const key=await reportJobKey(selected.name,name,excel);
   await navigator.locks.request(key,async()=>{
    let job=(await chrome.storage.local.get(key))[key];
@@ -65,7 +69,10 @@ $("send").onclick=()=>{
    job=job||{image:{requestId:crypto.randomUUID()},excel:{requestId:crypto.randomUUID()},createdAt:new Date().toISOString()};
    const save=async value=>chrome.storage.local.set({[key]:value});await save(job);
    try{
-    await sendReport({token,space:selected.name,title:name,files:{image:{name:name+".png",blob:image},excel:{name:attachment.name,blob:attachment.blob,...(attachment.zipped&&excel.size<=CHAT_MAX?{fallback:{name:name+".xlsx",blob:excel}}:{})}},job,save,onProgress:status});
+    const expectedName=safeName+(attachment.zipped?".zip":".xlsx");
+    const finalAttachment=attachment.zipped&&attachment.name!==expectedName?await selectAttachment(excel,safeName):{...attachment,name:expectedName};
+    const image=job.image.attachment?report.image:await addImageHeading(report.image,name,style);
+    await sendReport({token,space:selected.name,title:name,messageText:chatTitle(name,style),files:{image:{name:safeName+".png",blob:image},excel:{name:finalAttachment.name,blob:finalAttachment.blob,...(finalAttachment.zipped&&excel.size<=CHAT_MAX?{fallback:{name:safeName+".xlsx",blob:excel}}:{})}},job,save,onProgress:status});
     status("Report sent successfully: image + report to "+selected.label+". "+(job.excel.filename||""));
    }catch(e){throw new Error((job.image.message?"Image posted; Excel not confirmed. Retry the same report to resume without reposting the image. ":"")+e.message);}
    finally{$("receipt").textContent=[job.image.message,job.excel.message].filter(Boolean).join("\n");}
