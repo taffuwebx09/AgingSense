@@ -63,7 +63,11 @@ export async function createAttachmentMessage(token,space,attachment,text,reques
  if(!result.name)throw new Error("Google Chat did not confirm that the message was posted. Retry through this same report.");
  return result.name;
 }
-export async function sendReport({token,space,title,messageText,files,job,save,onProgress}){
+export async function sendReport({token,space,title,messageText,originalPivot=false,files,job,save,onProgress}){
+ // Replace a legacy unsent decorated attachment, but retain the request ID and any already-posted message.
+ if(originalPivot&&job.image.attachment&&!job.image.message&&!job.image.originalPivot){
+  delete job.image.attachment;await save(job);
+ }
  // Upload both first. Persist attachment references and stable per-message request IDs for safe retry.
  for(const key of ["image","excel"]){
   if(!job[key].attachment){
@@ -76,7 +80,7 @@ export async function sendReport({token,space,title,messageText,files,job,save,o
     if(!f.fallback||![400,413,415].includes(e.httpStatus))throw e;
     f=f.fallback;onProgress("ZIP rejected by Google Chat. Uploading original Excel…");job[key].attachment=await upload();
    }
-   job[key].filename=f.name;await save(job);
+   job[key].filename=f.name;if(key==="image"&&originalPivot)job.image.originalPivot=true;await save(job);
   }
  }
  for(const key of ["image","excel"]){

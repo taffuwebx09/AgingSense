@@ -1,6 +1,6 @@
 import {googleToken,listSpaces,sendReport,validSpace} from "./chat-api.js";
 import {prepareFromTab,selectAttachment,attachmentSize,reportJobKey,CHAT_MAX} from "./report-transfer.js";
-import {createTitleEditor,fileTitle,chatTitle,addImageHeading} from "./report-title.js";
+import {createTitleEditor,fileTitle,chatTitle} from "./report-title.js";
 const $=id=>document.getElementById(id);
 let attachment=null,previewUrl=null,report=null,groups=[],busy=false,connected=false;
 const sourceId=Number(new URL(location.href).searchParams.get("source"));
@@ -71,8 +71,8 @@ $("send").onclick=()=>{
    try{
     const expectedName=safeName+(attachment.zipped?".zip":".xlsx");
     const finalAttachment=attachment.zipped&&attachment.name!==expectedName?await selectAttachment(excel,safeName):{...attachment,name:expectedName};
-    const image=job.image.attachment?report.image:await addImageHeading(report.image,name,style);
-    await sendReport({token,space:selected.name,title:name,messageText:chatTitle(name,style),files:{image:{name:safeName+".png",blob:image},excel:{name:finalAttachment.name,blob:finalAttachment.blob,...(finalAttachment.zipped&&excel.size<=CHAT_MAX?{fallback:{name:safeName+".xlsx",blob:excel}}:{})}},job,save,onProgress:status});
+    const image=report.image; // Always send the original pivot PNG, without a title.
+    await sendReport({token,space:selected.name,title:name,messageText:chatTitle(name,style),originalPivot:true,files:{image:{name:safeName+".png",blob:image},excel:{name:finalAttachment.name,blob:finalAttachment.blob,...(finalAttachment.zipped&&excel.size<=CHAT_MAX?{fallback:{name:safeName+".xlsx",blob:excel}}:{})}},job,save,onProgress:status});
     status("Report sent successfully: image + report to "+selected.label+". "+(job.excel.filename||""));
    }catch(e){throw new Error((job.image.message?"Image posted; Excel not confirmed. Retry the same report to resume without reposting the image. ":"")+e.message);}
    finally{$("receipt").textContent=[job.image.message,job.excel.message].filter(Boolean).join("\n");}

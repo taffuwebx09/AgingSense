@@ -93,7 +93,7 @@ test("ZIP rejection falls back to original XLSX before posting, and reports uplo
  }finally{global.XMLHttpRequest=oldXHR;global.fetch=oldFetch;}
 });
 test("report title editor supports custom names, dates, safe filenames and text styling",async()=>{
- const {reportTitle,fileTitle,chatTitle,validColor}=await import("../chrome-extension/report-title.js");
+ const {reportTitle,fileTitle,chatTitle}=await import("../chrome-extension/report-title.js");
  assert.equal(reportTitle("Morning Pendency Report","2026-12-27"),"Morning Pendency Report (27-12-26)");
  assert.equal(reportTitle("Hourly Pendency Report - 4 PM","2026-12-27"),"Hourly Pendency Report - 4 PM (27-12-26)");
  assert.equal(reportTitle("EOD Pendency Report","",false),"EOD Pendency Report");
@@ -102,22 +102,29 @@ test("report title editor supports custom names, dates, safe filenames and text 
  assert.equal(chatTitle("EOD Report",{bold:true,italic:true}),"***EOD Report***");
  assert.equal(chatTitle("EOD",{underline:true,strike:true}),"~~<u>EOD</u>~~");
  assert.equal(chatTitle("<users/all>",{}),"\\<users/all\\>");
- assert.equal(validColor("red"),"#1e293b");assert.throws(()=>reportTitle(" ","2026-12-27"),/report name/);
+ assert.throws(()=>reportTitle(" ","2026-12-27"),/report name/);
 });
-test("heading image is opt-in and retains the pivot image pixels below it",async()=>{
- const {addImageHeading}=await import("../chrome-extension/report-title.js");
- const original=new Blob(["original"],{type:"image/png"});
- assert.equal(await addImageHeading(original,"EOD",{}),original);
- const oldDocument=global.document,oldBitmap=global.createImageBitmap;
- let drew=null,closed=false,canvas;
- const bitmap={width:600,height:300,close(){closed=true;}};
- global.createImageBitmap=async()=>bitmap;
- const ctx={measureText:t=>({width:t.length*10}),fillRect(){},fillText(){},drawImage(...args){drew=args;},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
- global.document={createElement:()=>canvas={getContext:()=>ctx,toBlob:fn=>fn(new Blob(["styled"],{type:"image/png"}))}};
+test("both sender screens have title-only formatting and forward the original pivot PNG",()=>{
+ const fs=require("node:fs"),path=require("node:path");
+ for(const name of ["embedded","sender"]){
+  const js=fs.readFileSync(path.join(__dirname,"../chrome-extension/"+name+".js"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"../chrome-extension/"+name+".html"),"utf8");
+  assert.match(js,/const image=report\.image;/);assert.match(js,/originalPivot:true/);assert.doesNotMatch(js,/addImageHeading/);
+  assert.doesNotMatch(html,/id="(?:image-heading|title-color)"/);assert.match(html,/id="title-bold"/);
+ }
+});
+test("retry with an unsent legacy image replaces it with the original PNG and keeps message IDs",async()=>{
+ const {sendReport}=await import("../chrome-extension/chat-api.js");
+ const oldFetch=global.fetch,requests=[];
+ global.fetch=async(url,opt)=>{requests.push({url:String(url),body:opt.body});return new Response(JSON.stringify(String(url).includes("attachments:upload")?{attachmentDataRef:{resourceName:"original-image"}}:{name:"spaces/test/messages/ok"}),{status:200});};
  try{
-  const result=await addImageHeading(original,"EOD Report",{imageHeading:true,color:"#ff0000",bold:true});
-  assert.equal(await result.text(),"styled");assert.deepEqual(drew,[bitmap,0,canvas.height-300]);assert.equal(canvas.width,600);assert.ok(canvas.height>300);assert.ok(closed);
- }finally{global.document=oldDocument;global.createImageBitmap=oldBitmap;}
+  const job={image:{requestId:"image-id",attachment:{attachmentDataRef:{resourceName:"old-heading"}}},excel:{requestId:"excel-id",attachment:{attachmentDataRef:{resourceName:"excel"}}}};
+  const pivot=new Blob(["ORIGINAL_PIVOT_BYTES"],{type:"image/png"});
+  await sendReport({token:"test",space:"spaces/test",title:"EOD",messageText:"**EOD**",originalPivot:true,files:{image:{name:"EOD.png",blob:pivot}},job,save:async()=>{},onProgress:()=>{}});
+  assert.equal(requests.length,3);assert.match(await requests[0].body.text(),/ORIGINAL_PIVOT_BYTES/);
+  assert.match(requests[1].url,/requestId=image-id/);assert.equal(job.image.originalPivot,true);
+  assert.equal(JSON.parse(requests[1].body).text,"**EOD**");
+ }finally{global.fetch=oldFetch;}
 });
 test("custom formatted message uses explicit Markdown mode with the original attachment retry IDs",async()=>{
  const {sendReport}=await import("../chrome-extension/chat-api.js");
