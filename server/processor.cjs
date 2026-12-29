@@ -17,6 +17,7 @@ const ALIASES={
  flms:["flms","flms code","flms id","flms identifier"],
  area:["area","area name"],
  put_app:["put app","putapp","put app name","put app locality"],
+ facility_type:["facility type","facilitytype"],
  bag_type:["bag type","bagtype"],
  remark:["remark"]
 };
@@ -67,9 +68,10 @@ function processProjection(projection,areaRows,flmsRows){
   const rtagKey=normKey(get(src,sh,"rtag")),flmsKey=normKey(get(src,sh,"flms"));
   row.Area=rtagKey&&!area.conflicts.has(rtagKey)?String(area.map.get(rtagKey)??"").trim()||"R-TAG pending":"R-TAG pending";
   row["Put_App"]=flmsKey&&!flms.conflicts.has(flmsKey)?String(flms.map.get(flmsKey)??"").trim()||"FLMS pending":"FLMS pending";
-  // Surface consignments and exact Weight captured SR await processing, regardless of mapped Area.
+  // NOT RCN has highest priority; otherwise preserve the established Floor Pendency rules.
+  const isNotRcn=String(get(src,sh,"facility_type")??"").trim().replace(/\s+/g," ").toUpperCase()==="NOT RCN";
   const processingPending=String(get(src,sh,"bag_type")??"").trim().toLowerCase()==="surface"||normSR(sr)==="weight captured";
-  row["Floor Pendency"]=processingPending?"Processing Pending":row.Area;
+  row["Floor Pendency"]=isNotRcn?"NDC":processingPending?"Processing Pending":row.Area;
   return row;
  });
  const areaMatched=rows.filter(r=>r.Area!=="R-TAG pending").length;

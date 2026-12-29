@@ -67,3 +67,40 @@ test("Weight captured SR overrides bag type and mapped area only for Floor Pende
  assert.deepEqual(XLSX.utils.sheet_to_json(wb.Sheets["Enriched Projection"]).map(r=>r["Floor Pendency"]),desired);
  assert.equal(wb.Sheets["Pivot Table"].I2.v,4);
 });
+
+test("facility_type NOT RCN overrides all Floor Pendency rules while retaining mapped Area and existing logic",async()=>{
+ const {floorPendencyFor,buildFloorPendencyPivot,buildPivotView,buildReportWorkbook}=await import("../src/processor.js");
+ const cases=[
+  ["NOT RCN","Dispatch","Added to bag","A","NDC","Punagam"],
+  [" not   rcn ","Surface","Weight captured","B","NDC","Yogichowk"],
+  ["NOT RCN","Surface","Added to bag","X","NDC","R-TAG pending"],
+  ["NOT RCN","Dispatch","Weight captured","N","NDC","NDC"],
+  ["RCN","Dispatch","Added to bag","N","NDC","NDC"],
+  ["RCN","Surface","Added to bag","N","Processing Pending","NDC"],
+  ["RCN","Dispatch","Weight captured","A","Processing Pending","Punagam"],
+  ["","Dispatch","Added to bag","B","Yogichowk","Yogichowk"],
+  ["NOT RCN other","Dispatch","Added to bag","A","Punagam","Punagam"],
+  ["RCN","Dispatch","Added to bag","X","R-TAG pending","R-TAG pending"]
+ ];
+ const inputs=cases.map(([facility_type,bag_type,sr,rtag],i)=>({waybill_number:String(i+200),facility_type,bag_type,sr,rtag,flms:"F",center_aging_bucket:"0 days",Remark:"Other"}));
+ const result=processProjection(inputs,[...master,{rtag:"N",Area:"NDC"}],flms);
+ const expected=cases.map(c=>c[4]);
+ assert.deepEqual(result.enriched.map(r=>r["Floor Pendency"]),expected);
+ assert.deepEqual(result.enriched.map(r=>r.Area),cases.map(c=>c[5]));
+ assert.equal(result.stats.areaPending,2);
+ assert.ok(result.enriched.every(r=>r["Put_App"]==="X"));
+ const old=result.enriched.map(r=>({...r,"Floor Pendency":r.Area}));
+ assert.deepEqual(old.map(floorPendencyFor),expected);
+ assert.equal(floorPendencyFor({"Facility Type":"not rcn","Bag Type":"Surface","SR":"Weight captured",Area:"Punagam"}),"NDC");
+ assert.equal(processProjection([{...inputs[0],facility_type:undefined,"Facility Type":"NOT RCN"}].map(({facility_type,...r})=>r),master,flms).enriched[0]["Floor Pendency"],"NDC");
+ const table=buildFloorPendencyPivot(old);
+ assert.deepEqual(table[1],["NDC",5,0,0,0,0,0,0,5]);
+ assert.equal(table.at(-1).at(-1),cases.length);
+ const view=buildPivotView(old,"Floor Pendency","center_aging_bucket","waybill_number","count");
+ assert.equal(view.rows.get("NDC").total,5);
+ assert.equal(view.grandTotal,cases.length);
+ const wb=buildReportWorkbook({enriched:old});
+ const XLSX=(await import("xlsx-js-style")).default;
+ assert.deepEqual(XLSX.utils.sheet_to_json(wb.Sheets["Enriched Projection"]).map(r=>r["Floor Pendency"]),expected);
+ assert.equal(wb.Sheets["Pivot Table"].I2.v,5);
+});

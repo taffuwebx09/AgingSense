@@ -22,9 +22,11 @@ function normalizeArea(value){
 }
 
 const FLOOR_FIELDS=["floor pendency","floorpendancy","floor pendancy"];
-// Recompute from the original bag type, SR and mapped Area; also supports older saved results.
+// Recompute from the original facility type, bag type, SR and mapped Area; also supports older saved results.
 export function floorPendencyFor(row){
  const keys=Object.keys(row||{});
+ const facilityKey=Object.prototype.hasOwnProperty.call(row,"facility_type")?"facility_type":findColumn(keys,["facility type","facilitytype"]);
+ if(String(row[facilityKey]??"").trim().replace(/\s+/g," ").toUpperCase()==="NOT RCN")return "NDC";
  const bagKey=Object.prototype.hasOwnProperty.call(row,"bag_type")?"bag_type":findColumn(keys,["bag type","bagtype"]);
  const areaKey=Object.prototype.hasOwnProperty.call(row,"Area")?"Area":findColumn(keys,["area","area name"]);
  const srKey=Object.prototype.hasOwnProperty.call(row,"sr")?"sr":findColumn(keys,["sr","sr name","sr description","shipment reason","reason"]);
